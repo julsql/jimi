@@ -21,6 +21,13 @@ public class InMemoryChatContextRepository implements ChatContextRepository {
     }
 
     @Override
+    public int deleteByUpdatedAtBefore(final java.time.Instant threshold) {
+        int before = store.size();
+        store.values().removeIf(c -> c.getUpdatedAt() != null && c.getUpdatedAt().isBefore(threshold));
+        return before - store.size();
+    }
+
+    @Override
     public <S extends ChatContext> S save(final S entity) {
         store.put(entity.getUserId(), entity);
         return entity;
