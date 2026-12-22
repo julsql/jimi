@@ -3,6 +3,7 @@ package com.tsp.jimi_api.services.llm;
 import com.tsp.jimi_api.configurations.LlmProperties;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -26,12 +28,20 @@ import java.util.List;
 @Component
 public class OpenAiCompatibleLlmClient implements LlmClient {
 
+    private static final int MAX_RETRIES = 2;
+    private static final Duration MAX_DELAY = Duration.ofSeconds(5);
+
     private final LlmProperties properties;
     private final RestTemplate restTemplate;
 
+    @Autowired
     public OpenAiCompatibleLlmClient(final LlmProperties properties) {
+        this(properties, new RestTemplate());
+    }
+
+    OpenAiCompatibleLlmClient(final LlmProperties properties, final RestTemplate restTemplate) {
         this.properties = properties;
-        this.restTemplate = new RestTemplate();
+        this.restTemplate = restTemplate;
     }
 
     @Override
@@ -61,10 +71,42 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
 
         HttpEntity<String> request = new HttpEntity<>(body.toString(), headers);
         try {
-            ResponseEntity<String> response = restTemplate.postForEntity(properties.getUrl(), request, String.class);
+            ResponseEntity<String> response = post(request);
             return extractContent(response.getBody());
         } catch (HttpClientErrorException e) {
             throw new LlmException("LLM call failed: " + e.getStatusCode() + " " + e.getResponseBodyAsString(), e);
+        }
+    }
+
+    /** Retries on 429: free tiers throttle per second, so a short wait is usually enough. */
+    private ResponseEntity<String> post(final HttpEntity<String> request) {
+        for (int attempt = 0; ; attempt++) {
+            try {
+                return restTemplate.postForEntity(properties.getUrl(), request, String.class);
+            } catch (HttpClientErrorException.TooManyRequests e) {
+                if (attempt == MAX_RETRIES) {
+                    throw e;
+                }
+                pause(retryDelay(e.getResponseHeaders(), attempt), e);
+            }
+        }
+    }
+
+    /** Retry-After (in seconds) when given, otherwise 1s then 2s; capped to keep the chat responsive. */
+    static Duration retryDelay(final HttpHeaders headers, final int attempt) {
+        String retryAfter = headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER);
+        Duration delay = retryAfter != null && retryAfter.matches("\\d{1,6}")
+                ? Duration.ofSeconds(Long.parseLong(retryAfter))
+                : Duration.ofSeconds(1L << attempt);
+        return delay.compareTo(MAX_DELAY) > 0 ? MAX_DELAY : delay;
+    }
+
+    private void pause(final Duration delay, final HttpClientErrorException cause) {
+        try {
+            Thread.sleep(delay.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw cause;
         }
     }
 

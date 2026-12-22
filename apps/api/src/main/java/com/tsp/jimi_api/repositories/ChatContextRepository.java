@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
@@ -20,6 +21,7 @@ public interface ChatContextRepository extends CrudRepository<ChatContext, Strin
     int deleteByUserId(@Param("userId") String userId);
 
     /** Drops conversation memory not updated since {@code threshold}. */
+    @Transactional
     @Modifying
     @Query("DELETE FROM ChatContext c WHERE c.updatedAt < :threshold")
     int deleteByUpdatedAtBefore(@Param("threshold") Instant threshold);
