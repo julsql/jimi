@@ -13,6 +13,9 @@ RUN mvn -B -q -DskipTests package
 FROM eclipse-temurin:25-jre
 WORKDIR /app
 
+# Security patches published after the base image; pebble (unused, the entrypoint is java) is dropped.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* /usr/bin/pebble
+
 COPY --from=build /build/target/jimi-api.jar app.jar
 
 EXPOSE 8080
