@@ -202,6 +202,12 @@ hardcoded short-circuit when the agenda is empty, plus a strong
 "never invent" preamble in the extraction prompt — see
 [`apps/api/.../global/Prompts.java`](../api/src/main/java/com/tsp/jimi_api/global/Prompts.java).
 
+### SEO (web)
+
+Titles, descriptions and canonical URLs live in [`seo/meta.ts`](seo/meta.ts); `build:web` writes
+them into the exported HTML. A new public page goes there and in `public/sitemap.xml`
+(`npm test` checks they match).
+
 ## Configuration
 
 | Variable              | Purpose                            | Default                     |

@@ -36,6 +36,8 @@ jobs:
         working-directory: apps/app
       - run: npm run typecheck
         working-directory: apps/app
+      - run: npm test
+        working-directory: apps/app
       - run: npm run build:web
         working-directory: apps/app
 
