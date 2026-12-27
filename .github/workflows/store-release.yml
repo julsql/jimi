@@ -65,5 +65,9 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
+          # Les gems systeme ne sont pas accessibles en ecriture : on installe
+          # dans un GEM_HOME dedie, dont le bin est ajoute au PATH.
+          export GEM_HOME="$RUNNER_TEMP/gems"
+          export PATH="$GEM_HOME/bin:$PATH"
           gem install fastlane --no-document
           fastlane ios review
