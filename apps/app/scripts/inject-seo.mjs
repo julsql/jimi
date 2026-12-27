@@ -6,5 +6,8 @@ const dist = new URL('../dist/', import.meta.url);
 
 for (const file of readdirSync(dist).filter((name) => name.endsWith('.html'))) {
   const url = new URL(file, dist);
-  writeFileSync(url, injectMeta(readFileSync(url, 'utf8'), routeOf(file)));
+  const html = readFileSync(url, 'utf8');
+  // A page without its bundle renders but never becomes interactive.
+  if (!html.includes('/_expo/static/js/')) throw new Error(`${file}: no JS bundle in the export`);
+  writeFileSync(url, injectMeta(html, routeOf(file)));
 }
