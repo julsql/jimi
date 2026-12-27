@@ -59,9 +59,9 @@ Same shape as Google:
 
 ## Notes / limitations
 
-- Recurring events are **not** mapped for Microsoft yet: Graph uses a structured
-  `patternedRecurrence` object instead of an iCal RRULE, so JIMI handles single
-  events on this provider for now.
+- Recurrence: the RRULE is written as Graph's `patternedRecurrence` (daily,
+  weekly, monthly, yearly). Rules Graph cannot express, and changes to a single
+  occurrence of a series, are refused. Recurrence is not read back.
 - Tokens are AES-256-GCM encrypted at rest, same as Google.
 - `calendarView` times are requested in the server's timezone (`Prefer:
   outlook.timezone`) so the hour shown to the user is correct.

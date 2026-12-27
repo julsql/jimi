@@ -53,8 +53,8 @@ See `ChatService`.
 > `Calendars.ReadWrite`, via Graph (`/me/calendarView`, `/me/events`). Token
 > refresh lives in `MicrosoftTokenStore` (not `CalendarAccountService`).
 > Endpoints in `MicrosoftConnectController`: `GET /connect/microsoft`,
-> `GET /oauth/microsoft/callback`, `DELETE /connect/microsoft`. Recurrence not
-> mapped (Graph uses structured `patternedRecurrence`, not RRULE).
+> `GET /oauth/microsoft/callback`, `DELETE /connect/microsoft`. RRULE is
+> written as Graph `patternedRecurrence` (`MicrosoftRecurrence`), not read back.
 
 ## Authentication
 
