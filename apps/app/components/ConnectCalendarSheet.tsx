@@ -130,7 +130,7 @@ export function ConnectCalendarSheet({
     >
       <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="Close" />
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}
         style={styles.sheetWrap}
         pointerEvents="box-none"
       >
@@ -349,6 +349,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.xl,
     maxHeight: '88%',
+    flexShrink: 1,
     width: '100%',
     alignSelf: 'center',
     maxWidth: 720,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Platform } from 'react-native';
-import { Link, useLocalSearchParams } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, spacing, typography } from '../theme/styles';
 import { completeConnect } from '../api/calendarConnection';
 import { useUserId } from '../hooks/useUserId';
@@ -11,6 +11,7 @@ import { useUserId } from '../hooks/useUserId';
 export default function Connected() {
   const { pending } = useLocalSearchParams<{ pending?: string }>();
   const userId = useUserId();
+  const router = useRouter();
   const [connected, setConnected] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -23,13 +24,16 @@ export default function Connected() {
     completeConnect(userId, pending).then((ok) => {
       if (cancelled) return;
       setConnected(ok);
-      // Closes the web popup; the chat then sees the calendar as connected.
-      if (ok && Platform.OS === 'web') window.close();
+      if (!ok) return;
+      // Web: close the popup, the chat then sees the calendar as connected.
+      // Native: Android opens this screen over the chat, so go back to it.
+      if (Platform.OS === 'web') window.close();
+      else router.dismissTo('/home');
     });
     return () => {
       cancelled = true;
     };
-  }, [pending, userId]);
+  }, [pending, userId, router]);
 
   return (
     <View style={styles.container}>
@@ -45,7 +49,7 @@ export default function Connected() {
           ? 'Start the connection again from Jimi.'
           : 'You can close this tab and return to Jimi.'}
       </Text>
-      <Link href="/home" style={styles.subtitle}>
+      <Link href="/home" dismissTo style={styles.subtitle}>
         Back to Jimi
       </Link>
     </View>
