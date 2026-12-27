@@ -5,7 +5,6 @@ import com.tsp.jimi_api.repositories.AppUserRepository;
 import com.tsp.jimi_api.repositories.ChatContextRepository;
 import com.tsp.jimi_api.repositories.ConversationRepository;
 import com.tsp.jimi_api.services.CalendarAccountService;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -30,7 +29,8 @@ public class UserAuthService {
     public static final String HEADER = "X-Jimi-Key";
 
     /** Shared probe id used by the apps at startup: holds no one's data, never claimed. */
-    static final String HEALTHCHECK_USER_ID = "__healthcheck__";
+    /** Shared by every install's start-up probe: never claimed, nothing stored for it. */
+    public static final String HEALTHCHECK_USER_ID = "__healthcheck__";
 
     private static final int MIN_KEY_LENGTH = 32;
     private static final int MAX_KEY_LENGTH = 200;
@@ -90,13 +90,7 @@ public class UserAuthService {
         accounts.unlinkAll(userId);
         conversations.deleteByUserId(userId);
         contexts.deleteByUserId(userId);
-        if (!users.existsById(userId)) {
-            try {
-                users.save(new AppUser(userId, Instant.now()));
-            } catch (DataIntegrityViolationException alreadyCreated) {
-                // A concurrent request of the same client inserted the row first.
-            }
-        }
+        users.recordActivity(userId, Instant.now());
         if (users.claim(userId, hash) == 0) {
             String winner = storedHash(userId);
             if (winner == null || !matches(winner, hash)) {

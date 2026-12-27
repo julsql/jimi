@@ -16,6 +16,14 @@ import java.time.Instant;
 @Repository
 public interface ChatContextRepository extends CrudRepository<ChatContext, String> {
 
+    /** Creates or replaces a user's memory in one statement, safe under concurrency. */
+    @Transactional
+    @Modifying
+    @Query("INSERT INTO ChatContext (userId, historyJson, updatedAt) VALUES (:userId, :history, :now) "
+            + "ON CONFLICT (userId) DO UPDATE SET historyJson = :history, updatedAt = :now")
+    void upsert(@Param("userId") String userId, @Param("history") String historyJson,
+                @Param("now") Instant now);
+
     @Transactional
     @Modifying
     @Query("DELETE FROM ChatContext c WHERE c.userId = :userId")

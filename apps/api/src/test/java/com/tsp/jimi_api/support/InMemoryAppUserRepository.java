@@ -23,6 +23,11 @@ public class InMemoryAppUserRepository implements AppUserRepository {
     }
 
     @Override
+    public void recordActivity(final String userId, final Instant now) {
+        store.computeIfAbsent(userId, id -> new AppUser(id, now)).setLastSeenAt(now);
+    }
+
+    @Override
     public int claim(final String userId, final String hash) {
         AppUser user = store.get(userId);
         if (user == null || user.getSecretHash() != null) {

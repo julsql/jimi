@@ -21,6 +21,16 @@ public interface AppUserRepository extends CrudRepository<AppUser, String> {
     List<AppUser> findByLastSeenAtBefore(Instant threshold);
 
     /** Sets the client key hash if nobody did yet; returns the rows updated. */
+    /**
+     * Creates the user or refreshes its last activity in one statement: a read
+     * then a write fails on MariaDB when the row changes in between.
+     */
+    @Transactional
+    @Modifying
+    @Query("INSERT INTO AppUser (userId, firstSeenAt, lastSeenAt) VALUES (:userId, :now, :now) "
+            + "ON CONFLICT (userId) DO UPDATE SET lastSeenAt = :now")
+    void recordActivity(@Param("userId") String userId, @Param("now") Instant now);
+
     @Transactional
     @Modifying
     @Query("UPDATE AppUser u SET u.secretHash = :hash WHERE u.userId = :userId AND u.secretHash IS NULL")

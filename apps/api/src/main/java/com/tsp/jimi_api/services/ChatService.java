@@ -13,6 +13,7 @@ import com.tsp.jimi_api.records.ConfirmRequest;
 import com.tsp.jimi_api.records.EventDraft;
 import com.tsp.jimi_api.records.EventExtraction;
 import com.tsp.jimi_api.records.ProposedAction;
+import com.tsp.jimi_api.services.auth.UserAuthService;
 import com.tsp.jimi_api.services.calendar.CalendarProvider;
 import com.tsp.jimi_api.services.calendar.CalendarService;
 import com.tsp.jimi_api.services.calendar.EventTimes;
@@ -62,7 +63,12 @@ public class ChatService {
     }
 
     public ChatApiResponse handle(final ChatApiRequest request) {
-        userActivityService.touch(request.userId());
+        // Every install probes with the same user id: keep no activity nor memory
+        // for it, or unrelated devices would share them.
+        boolean probe = UserAuthService.HEALTHCHECK_USER_ID.equals(request.userId());
+        if (!probe) {
+            userActivityService.touch(request.userId());
+        }
         ZoneId zone = TimeZones.orDefault(request.timezone());
 
         Conversation existing = conversationService
@@ -75,7 +81,7 @@ public class ChatService {
         if (existing != null) {
             history = conversationService.appendUserMessage(existing, request.message());
         } else {
-            history = conversationService.loadContext(request.userId());
+            history = probe ? new ArrayList<>() : conversationService.loadContext(request.userId());
             history.add(new LlmClient.ChatMessage("user", request.message()));
         }
 
@@ -90,7 +96,9 @@ public class ChatService {
         ChatApiResponse response = route(request, extraction, category, calendarMode, zone, existing, history, rawJson);
 
         // Remember this turn so the next message has context.
-        conversationService.recordContext(request.userId(), request.message(), response.message());
+        if (!probe) {
+            conversationService.recordContext(request.userId(), request.message(), response.message());
+        }
         return response;
     }
 
