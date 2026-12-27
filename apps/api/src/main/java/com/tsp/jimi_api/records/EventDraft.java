@@ -7,6 +7,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Provider-neutral <em>write</em> model: the structured intent extracted from
@@ -87,6 +88,18 @@ public record EventDraft(
                 TimeZones.parse(userTimezone) == null ? null : userTimezone.trim());
     }
 
+    /**
+     * Keeps only the changes a calendar really receives on an edit: the PRO/PERSONAL
+     * hint is mapped by no provider, a timezone only applies along with a time, and
+     * "not all-day" needs the new time.
+     */
+    public EventDraft applicable() {
+        boolean timed = start != null || end != null;
+        return new EventDraft(title, start, end, timed || Boolean.TRUE.equals(allDay) ? allDay : null,
+                timed ? timezone : null, location, attendees, description, recurrence,
+                reminderMinutes, null);
+    }
+
     public boolean isEmpty() {
         return title == null && start == null && end == null && allDay == null
                 && timezone == null && location == null && attendees.isEmpty()
@@ -111,9 +124,8 @@ public record EventDraft(
                 optString(json, "location"),
                 parseAttendees(json.optJSONArray("attendees")),
                 optString(json, "description"),
-                optString(json, "recurrence"),
-                json.has("reminder_minutes") && !json.isNull("reminder_minutes")
-                        ? json.optInt("reminder_minutes") : null,
+                parseRecurrence(optString(json, "recurrence")),
+                parseReminder(json),
                 parseType(optString(json, "type")));
     }
 
@@ -161,6 +173,15 @@ public record EventDraft(
             }
         }
         return out;
+    }
+
+    private static String parseRecurrence(final String raw) {
+        return raw != null && raw.toUpperCase(Locale.ROOT).startsWith("FREQ=") ? "RRULE:" + raw : raw;
+    }
+
+    private static Integer parseReminder(final JSONObject json) {
+        int minutes = json.optInt("reminder_minutes", -1);
+        return minutes < 0 ? null : minutes;
     }
 
     private static Type parseType(final String raw) {

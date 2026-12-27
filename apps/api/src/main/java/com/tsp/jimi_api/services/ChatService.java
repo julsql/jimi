@@ -152,7 +152,8 @@ public class ChatService {
         String lastUrl = null;
         EventDraft changes = action.changes();
         ZoneId zone = TimeZones.orDefault(changes.timezone());
-        Map<String, CalendarEvent> current = action.category() == Categories.EDIT && changes.start() != null
+        Map<String, CalendarEvent> current = action.category() == Categories.EDIT
+                && (changes.start() != null || changes.isAllDay())
                 ? calendarService.upcomingEvents(provider, userId, zone).stream()
                         .collect(Collectors.toMap(CalendarEvent::id, e -> e, (a, b) -> a))
                 : Map.of();
@@ -182,6 +183,13 @@ public class ChatService {
         }
 
         EventDraft draft = extraction.getNewValue().inUserZone(request.timezone());
+        // The legacy local agenda stores no recurrence at all, as it always did.
+        if (draft.recurrence() != null
+                && !provider.supportsRecurrence(request.userId(), null, draft)) {
+            conversationService.complete(existing);
+            return completed(Messages.get(extraction.getLanguage(),
+                    Messages.Key.UNSUPPORTED_RECURRENCE), null);
+        }
         CalendarEvent created = provider.create(request.userId(), draft);
         conversationService.complete(existing);
         return completed(extraction.getResponse(), created.url());
@@ -224,9 +232,15 @@ public class ChatService {
         // acts on exactly these ids.
         List<String> eventIds = matches.stream().map(CalendarEvent::id).toList();
         // The user's zone is frozen here: /chat/confirm does not send it again.
-        EventDraft changes = extraction.getCategory() == Categories.DELETE
-                ? extraction.getNewValue()
-                : extraction.getNewValue().inUserZone(request.timezone());
+        EventDraft changes = extraction.getNewValue();
+        if (extraction.getCategory() == Categories.EDIT) {
+            changes = changes.inUserZone(request.timezone()).applicable();
+            Messages.Key refusal = refusal(provider, userId, matches, changes);
+            if (refusal != null) {
+                conversationService.complete(existing);
+                return completed(Messages.get(lang, refusal), null);
+            }
+        }
         ProposedAction action = new ProposedAction(
                 extraction.getCategory(),
                 eventIds,
@@ -238,6 +252,20 @@ public class ChatService {
         String eventUrl = matches.size() == 1 ? matches.get(0).url() : null;
         return new ChatApiResponse(saved.getId(), ConversationStatus.AWAITING_CONFIRMATION,
                 action.summary(), List.of(), eventUrl);
+    }
+
+    /** Why an edit cannot be proposed as is, or null when it can be applied. */
+    private Messages.Key refusal(final CalendarProvider provider, final String userId,
+                                 final List<CalendarEvent> matches, final EventDraft changes) {
+        // A timezone alone is not a change; applicable() has already removed it.
+        if (changes.isEmpty()) {
+            return Messages.Key.NOTHING_TO_CHANGE;
+        }
+        if (changes.recurrence() != null && !matches.stream()
+                .allMatch(event -> provider.supportsRecurrence(userId, event, changes))) {
+            return Messages.Key.UNSUPPORTED_RECURRENCE;
+        }
+        return null;
     }
 
     /**

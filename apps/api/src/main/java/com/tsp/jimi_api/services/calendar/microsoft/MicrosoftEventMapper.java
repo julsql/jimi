@@ -16,9 +16,8 @@ import java.util.List;
  * Pure translation between JIMI's provider-neutral models and Microsoft Graph
  * event JSON. No I/O — fully unit-testable.
  *
- * <p>Recurrence is intentionally not mapped: Graph uses a structured
- * {@code patternedRecurrence} object rather than an iCal RRULE, so recurring
- * events are out of scope for this provider for now (single events only).
+ * <p>Recurrence is written (see {@link MicrosoftRecurrence}) but not read back:
+ * Graph uses a structured {@code patternedRecurrence} object, not an iCal RRULE.
  *
  * @see <a href="https://learn.microsoft.com/graph/api/resources/event">Graph event</a>
  */
@@ -49,6 +48,11 @@ public final class MicrosoftEventMapper {
         }
         if (draft.end() != null) {
             event.put("end", timePoint(draft.end(), allDay, timezone));
+        }
+
+        if (draft.recurrence() != null) {
+            MicrosoftRecurrence.toGraph(draft.recurrence(), TimeZones.date(draft.start()), timezone)
+                    .ifPresent(recurrence -> event.put("recurrence", recurrence));
         }
 
         if (!draft.attendees().isEmpty()) {

@@ -15,6 +15,7 @@ import java.util.List;
 public class FakeCalendarProvider implements CalendarProvider {
 
     public boolean connected = true;
+    public boolean recurrenceSupported = true;
     public List<CalendarEvent> events = new ArrayList<>();
 
     public final List<EventDraft> created = new ArrayList<>();
@@ -36,6 +37,12 @@ public class FakeCalendarProvider implements CalendarProvider {
     public List<CalendarEvent> findEvents(final String userId, final String fromIso, final String toIso,
                                           final ZoneId zone) {
         return events;
+    }
+
+    @Override
+    public boolean supportsRecurrence(final String userId, final CalendarEvent target,
+                                      final EventDraft draft) {
+        return recurrenceSupported;
     }
 
     @Override

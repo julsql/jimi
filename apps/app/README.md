@@ -12,22 +12,37 @@ runs on iOS, Android and Web. The Spring Boot backend lives in the
 [`apps/api`](../api) directory of the same monorepo — see the
 [monorepo README](../../README.md).
 
+<p align="center">
+  <img src="../../docs/screenshots/web-chat.png" alt="Chat screen (web)" width="80%">
+</p>
+
 The Android build is published on the Play Store:
 <https://play.google.com/store/apps/details?id=fr.tsp.jimithechatbot>
 
 ## Table of contents
 
+- [Features](#features)
 - [Stack](#stack)
+- [Prerequisites](#prerequisites)
 - [Quickstart](#quickstart)
 - [Project layout](#project-layout)
 - [Routes](#routes)
 - [Backend integration](#backend-integration)
 - [Notable features](#notable-features)
 - [Configuration](#configuration)
+- [Tests](#tests)
 - [Deployment](#deployment)
+- [Store release](#store-release-automatic)
 - [Android release build](#android-release-build)
 - [License](#license)
 - [Authors](#authors)
+
+## Features
+
+- Chat with your calendar: create, list, edit and delete events.
+- Inline buttons to connect a calendar, confirm or cancel a change, and open an event.
+- Google and Microsoft sign-in, or CalDAV credentials.
+- Offline detection with retry.
 
 ## Stack
 
@@ -39,6 +54,12 @@ The Android build is published on the Play Store:
   associated with the same user across reloads)
 - No icon library — small UI primitives are drawn from `View` /
   `Text` shapes
+
+## Prerequisites
+
+- Node.js 26 (the version used in CI) and npm
+- A running API: see [`apps/api`](../api/README.md#quickstart)
+- For native runs: Xcode and CocoaPods (iOS), Android Studio (Android)
 
 ## Quickstart
 
@@ -61,8 +82,10 @@ npm run typecheck
 npm run build:web
 ```
 
-By default the app talks to `http://localhost:8080`. Point it
-elsewhere by setting `EXPO_PUBLIC_API_URL` before the build:
+The web dev server listens on <http://localhost:8081>. In development the app
+talks to `http://localhost:8080` unless `EXPO_PUBLIC_API_URL` says otherwise.
+Note that [`.env.example`](.env.example) points at the production API: if you
+copy it to `.env`, change the URL for local work. To build against another API:
 
 ```bash
 EXPO_PUBLIC_API_URL=https://jimi-api.julsql.fr npm run build:web
@@ -79,11 +102,15 @@ order.)
 │   ├── _layout.tsx             # Stack root + ApiHealthProvider + theme
 │   ├── index.tsx               # → redirect to /home
 │   ├── home.tsx                # Chat screen
-│   ├── about.tsx               # About
+│   ├── about.tsx               # About, calendar disconnection, data deletion
+│   ├── connected.tsx           # OAuth return page
+│   ├── privacy.tsx             # Privacy policy
+│   ├── terms.tsx               # Terms of use
+│   ├── support.tsx             # Support
 │   └── error.tsx               # Error page
 ├── api/
 │   ├── constants.ts            # baseUrl resolution (env var → fallback)
-│   ├── apiServicePost.ts       # POST /chat client
+│   ├── apiServicePost.ts       # POST /chat and /chat/confirm clients
 │   ├── calendarConnection.ts   # connect / disconnect calendars
 │   ├── nativeCalendar.ts       # opens the device / web calendar
 │   ├── installAuth.ts          # per-install secret (X-Jimi-Key)
@@ -93,6 +120,8 @@ order.)
 │   ├── AppBar.tsx              # logo + status pill + nav buttons
 │   ├── ChatBubble.tsx          # one message bubble (RichText for bot)
 │   ├── RichText.tsx            # Markdown-lite renderer
+│   ├── ChatActions.tsx         # connect / confirm / open event buttons
+│   ├── ConnectCalendarSheet.tsx# calendar provider picker
 │   ├── EmptyChat.tsx           # initial state w/ suggestions
 │   ├── TypingIndicator.tsx     # 3-dot animation
 │   └── OfflineBanner.tsx       # red banner when API is offline
@@ -112,12 +141,16 @@ order.)
 
 ## Routes
 
-| Path        | Screen                                                     |
-|-------------|------------------------------------------------------------|
-| `/`         | Redirects to `/home`                                       |
-| `/home`     | Chat with JIMI                                             |
-| `/about`    | About                                                      |
-| `/error`    | Error page                                                 |
+| Path         | Screen                               |
+| ------------ | ------------------------------------ |
+| `/`          | Redirects to `/home`                 |
+| `/home`      | Chat with JIMI                       |
+| `/about`     | About                                |
+| `/connected` | Return page after a calendar sign-in |
+| `/privacy`   | Privacy policy                       |
+| `/terms`     | Terms of use                         |
+| `/support`   | Support                              |
+| `/error`     | Error page                           |
 
 ## Backend integration
 
@@ -194,10 +227,10 @@ them into the exported HTML. A new public page goes there and in `public/sitemap
 
 ## Configuration
 
-| Variable              | Purpose                            | Default                     |
-|-----------------------|------------------------------------|-----------------------------|
-| `EXPO_PUBLIC_API_URL` | Base URL of the JIMI API           | `http://localhost:8080`     |
-| `APP_PORT`            | Host port for the Docker container | `8101`                      |
+| Variable              | Purpose                            | Default                 |
+| --------------------- | ---------------------------------- | ----------------------- |
+| `EXPO_PUBLIC_API_URL` | Base URL of the JIMI API           | `http://localhost:8080` |
+| `APP_PORT`            | Host port for the Docker container | `8101`                  |
 
 `EXPO_PUBLIC_API_URL` is baked into the JS bundle at build time —
 it can't be changed at runtime without rebuilding.
@@ -208,6 +241,16 @@ host machine. Use:
 - Android emulator → `http://10.0.2.2:8080`
 - iOS simulator → `http://localhost:8080` (works as-is)
 - Physical device on Wi-Fi → your Mac's LAN IP
+
+## Tests
+
+```bash
+npm run typecheck
+npm test            # unit tests (node --test)
+```
+
+End-to-end tests of the web app (Playwright) run from the repository root with
+`make test-e2e`: see the [monorepo README](../../README.md#tests).
 
 ## Deployment
 
@@ -232,12 +275,12 @@ the server repo (`k3s/jimi/`), not here.
 Merging the release-please PR creates the `app-vX.Y.Z` GitHub release, then
 [`store-release.yml`](../../.github/workflows/store-release.yml):
 
-- **Android** — EAS build, submitted to the Play Store *production* track;
+- **Android** — EAS build, submitted to the Play Store _production_ track;
 - **iOS** — EAS build, uploaded to App Store Connect, then submitted for review
   by fastlane (released automatically once approved).
 
 `versionCode` / `CFBundleVersion` are managed and incremented by EAS. To replay a
-release: *Actions → store-release → Run workflow* with the tag.
+release: _Actions → store-release → Run workflow_ with the tag.
 
 One-time setup:
 
@@ -286,7 +329,7 @@ Once per machine:
 
   `android/app/build.gradle` reads them via `signingConfigs.release`.
   If any of the four is missing, `bundleRelease` errors out with
-  *"Keystore file not set for signing config release"*.
+  _"Keystore file not set for signing config release"_.
 
 > ⚠️ Losing the keystore means losing the ability to publish
 > updates ever again. Back it up outside this machine (password
@@ -307,7 +350,7 @@ by hand — `versionCode` in both [`app.json`](./app.json) and
 
 `versionCode` must be a strictly increasing integer — Play Console
 rejects equal or lower values. Check the current live code in Play
-Console → *Production* → latest release.
+Console → _Production_ → latest release.
 
 **2. Sync the native project**
 
@@ -383,17 +426,16 @@ signs it using the credentials from `~/.gradle/gradle.properties`.
 > ⚠️ **`EXPO_PUBLIC_API_URL` must be visible to Metro at bundle
 > time, not just at prebuild time.** It's inlined into the JS
 > bundle by the `:app:createBundleReleaseJsAndAssets` task that
-> runs *inside* `bundleRelease`. The repo's `.env` file
+> runs _inside_ `bundleRelease`. The repo's `.env` file
 > (gitignored, copied from `.env.example`) makes Metro pick it up
 > automatically. On a fresh clone or CI, either:
 >
 > - copy `.env.example` to `.env` before building, **or**
 > - prefix the build command: `EXPO_PUBLIC_API_URL=https://jimi-api.julsql.fr ./gradlew bundleRelease`
 >
-> Skipping this bakes the dev fallback `http://localhost:8080`
-> into the bundle — the app installs fine but every device shows
-> "Offline" because the baked URL points nowhere. Verify after
-> building:
+> A release build without it refuses to start (the
+> `http://localhost:8080` fallback is for development only).
+> Verify after building:
 >
 > ```bash
 > unzip -p android/app/build/outputs/bundle/release/app-release.aab \
@@ -433,12 +475,12 @@ distribution format. Two ways to verify:
 **5. Upload to Play Console**
 
 [Play Console](https://play.google.com/console) → JIMI →
-*Production* (or *Internal testing* / *Closed testing* for staged
-rollouts) → *Create new release* → upload the `.aab` → fill in
-the release notes → *Review release* → *Start rollout*.
+_Production_ (or _Internal testing_ / _Closed testing_ for staged
+rollouts) → _Create new release_ → upload the `.aab` → fill in
+the release notes → _Review release_ → _Start rollout_.
 
 For risk-averse releases, start the rollout at 10–20% and ramp up
-over a few days while watching the *Crashes & ANRs* dashboard.
+over a few days while watching the _Crashes & ANRs_ dashboard.
 
 **6. Tag the release in git**
 
@@ -451,13 +493,13 @@ exactly if the Play Store ever asks for a re-upload.
 
 ### Troubleshooting
 
-| Symptom                                                            | Cause                                                          | Fix                                                                                       |
-|--------------------------------------------------------------------|----------------------------------------------------------------|-------------------------------------------------------------------------------------------|
-| `SDK location not found`                                           | `ANDROID_HOME` not set and no `android/local.properties`       | Export `ANDROID_HOME` or create `local.properties` (see *Prerequisites*).                 |
-| `Keystore file not set for signing config release`                 | `~/.gradle/gradle.properties` missing or incomplete            | Re-create it with all four `JIMI_UPLOAD_*` properties.                                    |
-| `Version code X has already been used`                             | `versionCode` in `app.json` is not above the last live one     | Bump `android.versionCode` and rerun `prebuild` + `bundleRelease`.                        |
-| Play Console: *"Your APK or Android App Bundle is not signed…"*    | A previous build wasn't signed (e.g. a `JIMI_UPLOAD_*` typo)   | Verify with `jarsigner -verify -verbose app-release.aab` then rebuild.                    |
-| App installs but immediately crashes / blank screen                | API URL not baked at build time                                | Always pass `EXPO_PUBLIC_API_URL=...` on the `prebuild` line, not on `gradlew`.           |
+| Symptom                                                         | Cause                                                        | Fix                                                                             |
+| --------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `SDK location not found`                                        | `ANDROID_HOME` not set and no `android/local.properties`     | Export `ANDROID_HOME` or create `local.properties` (see _Prerequisites_).       |
+| `Keystore file not set for signing config release`              | `~/.gradle/gradle.properties` missing or incomplete          | Re-create it with all four `JIMI_UPLOAD_*` properties.                          |
+| `Version code X has already been used`                          | `versionCode` in `app.json` is not above the last live one   | Bump `android.versionCode` and rerun `prebuild` + `bundleRelease`.              |
+| Play Console: _"Your APK or Android App Bundle is not signed…"_ | A previous build wasn't signed (e.g. a `JIMI_UPLOAD_*` typo) | Verify with `jarsigner -verify -verbose app-release.aab` then rebuild.          |
+| App installs but immediately crashes / blank screen             | API URL not baked at build time                              | Always pass `EXPO_PUBLIC_API_URL=...` on the `prebuild` line, not on `gradlew`. |
 
 ## License
 

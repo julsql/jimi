@@ -13,35 +13,39 @@ The iOS/Android/web client lives next door in
 
 ## Table of contents
 
+- [Features](#features)
 - [How it works](#how-it-works)
 - [Stack](#stack)
+- [Prerequisites](#prerequisites)
 - [Quickstart](#quickstart)
 - [Configuration](#configuration)
+- [Authentication](#authentication)
 - [API contract](#api-contract)
+- [Calendar providers](#calendar-providers)
 - [Architecture](#architecture)
 - [Database](#database)
 - [Swapping LLM provider](#swapping-llm-provider)
+- [Tests](#tests)
 - [Deployment](#deployment)
 - [License](#license)
 - [Authors](#authors)
 
+## Features
+
+- Natural-language creation, listing, edition and deletion of events.
+- Multi-turn: missing fields are asked for and merged into a server-side draft.
+- Edits and deletions are applied only after an explicit confirmation.
+- Google Calendar, Microsoft (Outlook / 365) and CalDAV, plus a local agenda for older apps.
+- Per-install authentication, encrypted calendar tokens and automatic data retention.
+
 ## How it works
 
 ```
-                   ┌──────────────────────────────────────┐
- user message      │  ChatController                      │
-─────────────────▶ │     ↓                                │
-                   │  ChatService                         │
-                   │     ├─── LlmClient (Mistral default) │
-                   │     │      "extract structured JSON" │
-                   │     │                                │
-                   │     ├─── if missing info             │
-                   │     │      → save draft + return     │
-                   │     │        conversationId          │
-                   │     │                                │
-                   │     └─── else → AgendaService.crud() │
-                   │              → MariaDB               │
-                   └──────────────────────────────────────┘
+ user message ─▶ ChatController ─▶ ChatService
+                                     ├─ LlmClient: "extract structured JSON"
+                                     ├─ missing info ─▶ save draft, return conversationId
+                                     └─ otherwise ─▶ CalendarProvider
+                                                     (Google, Microsoft, CalDAV or local agenda)
 ```
 
 1. **First turn** — frontend posts `{ userId, message, conversationId: null }`.
@@ -69,6 +73,12 @@ missing, the LLM asks rather than inventing. See
 - **springdoc-openapi 3.2** for the live OpenAPI / Swagger UI
 - Docker Compose for the local database
 
+## Prerequisites
+
+- JDK 25 or later (Maven is provided by the wrapper)
+- Docker, for the local database
+- A [Mistral API key](https://console.mistral.ai), or any OpenAI-compatible endpoint
+
 ## Quickstart
 
 ```bash
@@ -76,13 +86,16 @@ git clone git@github.com:julsql/jimi.git
 cd jimi/apps/api
 
 cp .env.example .env
-# set MISTRAL_API_KEY and DB_PASSWORD=jimi
+# set MISTRAL_API_KEY and uncomment DB_PASSWORD=jimi
 
 docker compose -f docker-compose.db.yml up -d   # MariaDB only
 ./run.sh                                        # loads .env, mvnw spring-boot:run
 ```
 
 Open Swagger UI at <http://localhost:8080/swagger-ui.html>.
+
+`docker compose -f docker-compose.db.yml down` stops the database and keeps its data; add `-v` to
+wipe it.
 
 ## Configuration
 
@@ -101,7 +114,7 @@ credentials.**
 | `DB_PASSWORD`        | DB password                          | _(empty — set it)_                                     |
 | `CORS_ALLOWED_ORIGINS` | Browser origins allowed (comma-separated) | `https://jimi.julsql.fr`                         |
 | `TOKEN_ENCRYPTION_KEY` | Encrypts calendar tokens           | _(empty — connections disabled)_                       |
-| `SPRING_PROFILES_ACTIVE` | Spring profile                   | `prod`                                                 |
+| `SPRING_PROFILES_ACTIVE` | Spring profile                   | _(none)_                                               |
 
 OAuth, provider toggles and retention variables are listed in
 [`.env.example`](.env.example).
@@ -125,9 +138,14 @@ connected calendar is reachable.
 {
   "userId": "user-123",
   "message": "Plan a meeting tomorrow at 2pm",
-  "conversationId": null
+  "conversationId": null,
+  "calendarMode": true,
+  "timezone": "Europe/Paris"
 }
 ```
+
+`calendarMode: true` acts on the connected calendar; when omitted, events go to the local agenda
+(older apps). `timezone` is the user's IANA zone.
 
 `conversationId` is `null` for a fresh request, or the value
 returned by a previous response.
@@ -158,7 +176,13 @@ next message. The server merges the new info into the stored draft.
 }
 ```
 
-Other statuses: `AWAITING_CONFIRMATION`, `NEEDS_CONNECTION`.
+Other statuses: `AWAITING_CONFIRMATION`, `NEEDS_CONNECTION`. To confirm or discard a proposed
+edit or deletion:
+
+```json
+POST /chat/confirm
+{ "userId": "user-123", "conversationId": "9f8e7d6c-...", "confirmed": true }
+```
 
 **Response — error (HTTP 400)**
 
@@ -191,40 +215,65 @@ Returns the JIMI logo as PNG (used by uptime checks).
 - JSON: <http://localhost:8080/v3/api-docs>
 - Production: <https://jimi-api.julsql.fr/swagger-ui/index.html>
 
+## Calendar providers
+
+Setup guides: [Google](docs/google-calendar-setup.md),
+[Microsoft](docs/microsoft-calendar-setup.md), [CalDAV](docs/caldav-setup.md).
+
+Only changes a calendar really receives are announced for confirmation. What cannot be applied is
+refused, and nothing is written:
+
+| Change                  | Google               | Microsoft                              | CalDAV  |
+|-------------------------|----------------------|----------------------------------------|---------|
+| Reminder                | yes                  | yes                                    | yes     |
+| Recurrence              | yes, except on one occurrence of a series | daily to yearly rules Graph can express, except on one occurrence of a series | yes |
+| Switch to all-day       | yes                  | yes                                    | yes     |
+| PRO / PERSONAL type     | no                   | no                                     | no      |
+| Timezone without a time | no                   | no                                     | no      |
+
 ## Architecture
 
-The controller stays thin; logic lives in services.
+The controllers stay thin; logic lives in services.
 
 ```
-ChatController  →  ChatService          →  LlmClient (interface)
-                                            └─ OpenAiCompatibleLlmClient
-                                        →  ConversationService → ConversationRepository
-                                        →  AgendaService       → AgendaRepository
+ChatController   →  ChatService  →  LlmClient (interface)
+                                    └─ OpenAiCompatibleLlmClient
+                                 →  ConversationService → ConversationRepository, ChatContextRepository
+                                 →  CalendarService     → CalendarProvider
+                                                          ├─ GoogleCalendarProvider
+                                                          ├─ MicrosoftCalendarProvider
+                                                          ├─ CalDavCalendarProvider
+                                                          └─ LocalDbCalendarProvider → AgendaRepository
 
-AgendaController →  AgendaService       →  AgendaRepository
+AgendaController →  AgendaRepository
+ConnectController, MicrosoftConnectController → OAuth and CalDAV linking
 ```
 
 Key files:
 
-| Concern                              | File                                                                                                  |
-|--------------------------------------|-------------------------------------------------------------------------------------------------------|
-| Tweak the LLM prompt                 | [`global/Prompts.java`](src/main/java/com/tsp/jimi_api/global/Prompts.java)                           |
-| Add an LLM provider                  | new impl of [`services/llm/LlmClient`](src/main/java/com/tsp/jimi_api/services/llm/LlmClient.java)   |
-| Change request/response shape        | [`records/ChatApiRequest.java`](src/main/java/com/tsp/jimi_api/records/ChatApiRequest.java), [`ChatApiResponse.java`](src/main/java/com/tsp/jimi_api/records/ChatApiResponse.java), [`ChatController.java`](src/main/java/com/tsp/jimi_api/controllers/ChatController.java) |
-| Change agenda persistence            | [`entities/Agenda.java`](src/main/java/com/tsp/jimi_api/entities/Agenda.java), [`services/AgendaService.java`](src/main/java/com/tsp/jimi_api/services/AgendaService.java), [`resources/create.sql`](src/main/resources/create.sql) |
-| Multi-turn conversation logic        | [`services/ConversationService.java`](src/main/java/com/tsp/jimi_api/services/ConversationService.java) |
+| Concern                       | File |
+|-------------------------------|------|
+| Tweak the LLM prompt          | [`global/Prompts.java`](src/main/java/com/tsp/jimi_api/global/Prompts.java) |
+| Add an LLM provider           | new impl of [`services/llm/LlmClient`](src/main/java/com/tsp/jimi_api/services/llm/LlmClient.java) |
+| Add a calendar provider       | new impl of [`services/calendar/CalendarProvider`](src/main/java/com/tsp/jimi_api/services/calendar/CalendarProvider.java) |
+| Change request/response shape | [`records/ChatApiRequest.java`](src/main/java/com/tsp/jimi_api/records/ChatApiRequest.java), [`ChatApiResponse.java`](src/main/java/com/tsp/jimi_api/records/ChatApiResponse.java), [`ChatController.java`](src/main/java/com/tsp/jimi_api/controllers/ChatController.java) |
+| Change local agenda storage   | [`entities/Agenda.java`](src/main/java/com/tsp/jimi_api/entities/Agenda.java), [`services/calendar/local/LocalDbCalendarProvider.java`](src/main/java/com/tsp/jimi_api/services/calendar/local/LocalDbCalendarProvider.java) |
+| Multi-turn conversation logic | [`services/ConversationService.java`](src/main/java/com/tsp/jimi_api/services/ConversationService.java) |
 
 ## Database
 
-Tables, defined in
-[`src/main/resources/create.sql`](src/main/resources/create.sql)
-and auto-applied by Hibernate (`ddl-auto=update`):
+Hibernate keeps the entity tables up to date (`ddl-auto=update`); the lock table comes from
+[`schema.sql`](src/main/resources/schema.sql).
+[`create.sql`](src/main/resources/create.sql) documents the original tables.
 
-- **`agenda`** — calendar events
+- **`agenda`** — events of the local agenda
   (`id`, `date`, `type`, `begin_time`, `end_time`, `title`, `user_id`).
-- **`conversation`** — in-progress draft extractions keyed by UUID
-  (`status`, partial `draft_json`, full `history_json`, timestamps).
-  Drafts are marked `COMPLETED` once the action is applied.
+- **`conversation`** — drafts and pending confirmations keyed by UUID
+  (`status`, partial `draft_json`, `history_json`, timestamps).
+- **`chat_context`** — rolling conversation memory per user.
+- **`app_user`** — last activity and key hash.
+- **`calendar_account`** — encrypted calendar tokens.
+- **`shedlock`** — lock of the scheduled retention job.
 
 ## Swapping LLM provider
 
@@ -244,6 +293,16 @@ For providers that don't support `response_format: json_object`, set
 `llm.json-mode: false` in `application.yml` and rely on the prompt
 alone.
 
+## Tests
+
+```bash
+./mvnw test     # unit tests, no database or network needed
+```
+
+The end-to-end tests of the whole stack are described in the
+[monorepo README](../../README.md#tests). They run `com.tsp.jimi_e2e.E2eApplication` (test sources
+only): the real API with an in-memory calendar.
+
 ## Deployment
 
 The API runs on **k3s**, deployed independently from the frontend
@@ -262,6 +321,8 @@ The k8s manifests (Deployment, Service, Ingress, secrets) live in the
 server repo (`k3s/jimi/`), not here. Configuration that used to sit in
 the prod compose (env vars, the public host, TLS) is now expressed
 there.
+
+Versions, changelog and `api-v*` tags are handled by release-please when its release PR is merged.
 
 ## License
 

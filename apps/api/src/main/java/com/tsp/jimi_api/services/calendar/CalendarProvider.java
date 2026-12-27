@@ -38,6 +38,15 @@ public interface CalendarProvider {
      */
     List<CalendarEvent> findEvents(String userId, String fromIso, String toIso, ZoneId zone);
 
+    /**
+     * Whether this provider can write the recurrence rule carried by {@code draft},
+     * on a new event ({@code target} null) or on an existing one. Asked before an
+     * action is announced to the user, so nothing is promised then silently lost.
+     */
+    default boolean supportsRecurrence(String userId, CalendarEvent target, EventDraft draft) {
+        return true;
+    }
+
     /** Creates a new event and returns it (with provider id + deep link populated). */
     CalendarEvent create(String userId, EventDraft draft);
 

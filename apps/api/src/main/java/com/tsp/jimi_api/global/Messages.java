@@ -38,10 +38,7 @@ public final class Messages {
         FIELD_ATTENDEES,
         FIELD_RECURRENCE,
         FIELD_REMINDER,
-        FIELD_TYPE,
         MINUTES_BEFORE,       // arg: minutes
-        TYPE_PRO,
-        TYPE_PERSONAL,
         DAILY,
         WEEKLY,
         MONTHLY,
@@ -51,7 +48,9 @@ public final class Messages {
         UNTITLED,
         CANCELLED,
         DELETED,
-        UPDATED
+        UPDATED,
+        NOTHING_TO_CHANGE,
+        UNSUPPORTED_RECURRENCE
     }
 
     private static final String DEFAULT_LANG = "en";
@@ -97,10 +96,7 @@ public final class Messages {
         m.put(Key.FIELD_ATTENDEES, "Guests: %s");
         m.put(Key.FIELD_RECURRENCE, "Repeats: %s");
         m.put(Key.FIELD_REMINDER, "Reminder: %s");
-        m.put(Key.FIELD_TYPE, "Type: %s");
         m.put(Key.MINUTES_BEFORE, "%d minutes before");
-        m.put(Key.TYPE_PRO, "work");
-        m.put(Key.TYPE_PERSONAL, "personal");
         m.put(Key.DAILY, "every day");
         m.put(Key.WEEKLY, "every week");
         m.put(Key.MONTHLY, "every month");
@@ -111,6 +107,12 @@ public final class Messages {
         m.put(Key.CANCELLED, "Okay, I won't make any changes. ✅");
         m.put(Key.DELETED, "Done — I've removed it from your calendar. 🗑️");
         m.put(Key.UPDATED, "Done — your calendar is updated. ✅");
+        m.put(Key.NOTHING_TO_CHANGE, "I can't make that change, so I left your calendar as it is. "
+                + "I can change the title, date and time, place, description, guests, reminder "
+                + "or repetition.");
+        m.put(Key.UNSUPPORTED_RECURRENCE, "I can't set that repetition on this calendar (or on one "
+                + "occurrence of a series), so I didn't change anything. Please do it from your "
+                + "calendar app.");
         return m;
     }
 
@@ -137,10 +139,7 @@ public final class Messages {
         m.put(Key.FIELD_ATTENDEES, "Invités : %s");
         m.put(Key.FIELD_RECURRENCE, "Récurrence : %s");
         m.put(Key.FIELD_REMINDER, "Rappel : %s");
-        m.put(Key.FIELD_TYPE, "Type : %s");
         m.put(Key.MINUTES_BEFORE, "%d minutes avant");
-        m.put(Key.TYPE_PRO, "professionnel");
-        m.put(Key.TYPE_PERSONAL, "personnel");
         m.put(Key.DAILY, "tous les jours");
         m.put(Key.WEEKLY, "toutes les semaines");
         m.put(Key.MONTHLY, "tous les mois");
@@ -151,6 +150,12 @@ public final class Messages {
         m.put(Key.CANCELLED, "D'accord, je ne change rien. ✅");
         m.put(Key.DELETED, "C'est fait — je l'ai retiré de ton calendrier. 🗑️");
         m.put(Key.UPDATED, "C'est fait — ton calendrier est à jour. ✅");
+        m.put(Key.NOTHING_TO_CHANGE, "Je ne peux pas faire cette modification, je n'ai donc rien "
+                + "changé. Je peux modifier le titre, la date et l'heure, le lieu, la description, "
+                + "les invités, le rappel ou la récurrence.");
+        m.put(Key.UNSUPPORTED_RECURRENCE, "Je ne peux pas appliquer cette récurrence sur ce "
+                + "calendrier (ou sur une seule occurrence d'une série), je n'ai donc rien changé. "
+                + "Fais-le depuis ton application d'agenda.");
         return m;
     }
 }

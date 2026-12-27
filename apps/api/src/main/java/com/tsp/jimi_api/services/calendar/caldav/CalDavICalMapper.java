@@ -25,6 +25,7 @@ import java.util.List;
  *   <li>DESCRIPTION  ↔ description</li>
  *   <li>ATTENDEE     ↔ attendees (mailto:)</li>
  *   <li>RRULE        ↔ recurrence</li>
+ *   <li>VALARM       ← reminder (written; existing alarms are kept on edit)</li>
  *   <li>UID          ↔ id</li>
  * </ul>
  *
@@ -68,6 +69,14 @@ public final class CalDavICalMapper {
             sb.append("ATTENDEE:mailto:").append(attendee).append(CRLF);
         }
 
+        if (draft.reminderMinutes() != null) {
+            sb.append("BEGIN:VALARM").append(CRLF);
+            sb.append("ACTION:DISPLAY").append(CRLF);
+            sb.append("DESCRIPTION:Reminder").append(CRLF);
+            sb.append("TRIGGER:-PT").append(draft.reminderMinutes()).append('M').append(CRLF);
+            sb.append("END:VALARM").append(CRLF);
+        }
+
         sb.append("END:VEVENT").append(CRLF);
         sb.append("END:VCALENDAR").append(CRLF);
         return sb.toString();
@@ -106,7 +115,24 @@ public final class CalDavICalMapper {
         if (changes.allDay() == null && changes.end() == null) {
             updated = keepOriginal(updated, existingICal, "DTEND");
         }
+        if (changes.reminderMinutes() == null) {
+            updated = keepAlarms(updated, existingICal);
+        }
         return updated;
+    }
+
+    /** Copies the existing VALARM blocks, so that an edit does not drop reminders. */
+    private static String keepAlarms(final String updated, final String existing) {
+        StringBuilder alarms = new StringBuilder();
+        boolean inAlarm = false;
+        for (String line : unfold(existing)) {
+            inAlarm = inAlarm || line.equalsIgnoreCase("BEGIN:VALARM");
+            if (inAlarm) {
+                alarms.append(line).append(CRLF);
+            }
+            inAlarm = inAlarm && !line.equalsIgnoreCase("END:VALARM");
+        }
+        return updated.replace("END:VEVENT" + CRLF, alarms + "END:VEVENT" + CRLF);
     }
 
     private static String keepOriginal(final String updated, final String existing,

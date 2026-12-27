@@ -58,13 +58,6 @@ final class ConfirmationText {
         line(lines, lang, Messages.Key.FIELD_RECURRENCE, recurrence(lang, draft.recurrence()));
         line(lines, lang, Messages.Key.FIELD_REMINDER, draft.reminderMinutes() == null ? null
                 : Messages.get(lang, Messages.Key.MINUTES_BEFORE, draft.reminderMinutes()));
-        if (draft.type() != null) {
-            line(lines, lang, Messages.Key.FIELD_TYPE, switch (draft.type()) {
-                case PRO -> Messages.get(lang, Messages.Key.TYPE_PRO);
-                case PERSONAL -> Messages.get(lang, Messages.Key.TYPE_PERSONAL);
-                default -> null;
-            });
-        }
         return lines.isEmpty() ? "" : "\n" + Messages.get(lang, Messages.Key.UPDATE_DETAILS) + lines;
     }
 

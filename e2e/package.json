@@ -1,0 +1,12 @@
+{
+  "name": "jimi-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "description": "End-to-end tests of the web app against a local API with fake LLM and calendar.",
+  "scripts": {
+    "test": "./run.sh"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0"
+  }
+}
