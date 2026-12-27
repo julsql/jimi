@@ -1,6 +1,5 @@
 package com.tsp.jimi_api.services;
 
-import com.tsp.jimi_api.entities.ChatContext;
 import com.tsp.jimi_api.entities.Conversation;
 import com.tsp.jimi_api.enums.Categories;
 import com.tsp.jimi_api.enums.ConversationStatus;
@@ -14,6 +13,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -66,9 +66,7 @@ public class ConversationService {
         if (history.size() > CONTEXT_WINDOW) {
             history = new ArrayList<>(history.subList(history.size() - CONTEXT_WINDOW, history.size()));
         }
-        ChatContext context = chatContextRepository.findById(userId).orElseGet(() -> new ChatContext(userId));
-        context.setHistoryJson(serializeHistory(history));
-        chatContextRepository.save(context);
+        chatContextRepository.upsert(userId, serializeHistory(history), Instant.now());
     }
 
     /**

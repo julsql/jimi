@@ -16,6 +16,13 @@ public class InMemoryChatContextRepository implements ChatContextRepository {
     private final Map<String, ChatContext> store = new LinkedHashMap<>();
 
     @Override
+    public void upsert(final String userId, final String history, final java.time.Instant now) {
+        ChatContext context = store.computeIfAbsent(userId, ChatContext::new);
+        context.setHistoryJson(history);
+        context.setUpdatedAt(now);
+    }
+
+    @Override
     public int deleteByUserId(final String userId) {
         return store.remove(userId) != null ? 1 : 0;
     }
