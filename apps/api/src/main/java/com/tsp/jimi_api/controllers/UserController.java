@@ -2,6 +2,8 @@ package com.tsp.jimi_api.controllers;
 
 import com.tsp.jimi_api.global.Shared;
 import com.tsp.jimi_api.services.UserService;
+import com.tsp.jimi_api.services.auth.UserAuthService;
+import org.springframework.web.bind.annotation.RequestHeader;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -31,7 +33,10 @@ public class UserController {
 
     private final UserService userService;
 
-    public UserController(final UserService userService) {
+    private final UserAuthService auth;
+
+    public UserController(final UserAuthService auth, final UserService userService) {
+        this.auth = auth;
         this.userService = userService;
     }
 
@@ -43,10 +48,13 @@ public class UserController {
             @ApiResponse(responseCode = "400", description = "Missing or invalid userId",
                     content = @Content(mediaType = "application/json"))})
     @DeleteMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> deleteUserData(@RequestParam("userId") final String userId) {
+    public ResponseEntity<?> deleteUserData(
+            @RequestParam("userId") final String userId,
+            @RequestHeader(value = UserAuthService.HEADER, required = false) final String key) {
         if (userId == null || userId.isBlank()) {
             return Shared.raiseError(DELETE_ERROR, "Incorrect or missing user id.", LOGGER);
         }
+        auth.require(userId, key);
         try {
             int deleted = userService.deleteAllUserData(userId);
             return ResponseEntity.ok(Map.of("deleted", deleted));

@@ -1,4 +1,5 @@
 import { ApiConstants } from './constants';
+import { authHeaders } from './authHeaders';
 import { ChatApiResponse, parseChatResponse } from '../models/Message';
 
 interface ChatRequestBody {
@@ -33,7 +34,7 @@ interface ConfirmRequestBody {
 async function postApi<T>(endpoint: string, body: unknown): Promise<T> {
   const res = await fetch(`${ApiConstants.baseUrl}${endpoint}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
     body: JSON.stringify(body),
   });
   if (!res.ok) {

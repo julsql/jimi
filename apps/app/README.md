@@ -3,9 +3,9 @@
 JIMI is a chatbot-driven calendar assistant. The user chats in
 natural language ("Add a meeting tomorrow at 2pm", "What's on my
 schedule today?"), the backend extracts the structured event and
-either CRUDs the calendar or asks for missing fields. A separate
-schedule page lists events straight from the database — no LLM in
-the loop, no risk of hallucinated events.
+either acts on the connected calendar (Google, Microsoft, CalDAV) or
+asks for missing fields. Creations are immediate; edits and deletions
+are confirmed first.
 
 This repo is the **client app**. One Expo / React Native codebase
 runs on iOS, Android and Web. The Spring Boot backend lives in the
@@ -79,13 +79,15 @@ order.)
 │   ├── _layout.tsx             # Stack root + ApiHealthProvider + theme
 │   ├── index.tsx               # → redirect to /home
 │   ├── home.tsx                # Chat screen
-│   ├── schedule.tsx            # Read-only event list (GET /agenda)
 │   ├── about.tsx               # About
 │   └── error.tsx               # Error page
 ├── api/
 │   ├── constants.ts            # baseUrl resolution (env var → fallback)
 │   ├── apiServicePost.ts       # POST /chat client
-│   ├── agendaService.ts        # GET /agenda client (no LLM)
+│   ├── calendarConnection.ts   # connect / disconnect calendars
+│   ├── nativeCalendar.ts       # opens the device / web calendar
+│   ├── installAuth.ts          # per-install secret (X-Jimi-Key)
+│   ├── connectResult.ts        # reads the OAuth return URL
 │   └── healthcheck.ts          # /chat probe used at startup
 ├── components/
 │   ├── AppBar.tsx              # logo + status pill + nav buttons
@@ -114,14 +116,13 @@ order.)
 |-------------|------------------------------------------------------------|
 | `/`         | Redirects to `/home`                                       |
 | `/home`     | Chat with JIMI                                             |
-| `/schedule` | Schedule list — straight from the DB (no LLM in the loop)  |
 | `/about`    | About                                                      |
 | `/error`    | Error page                                                 |
 
 ## Backend integration
 
-Two endpoints, fully documented in
-[`apps/api/README.md`](../api/README.md):
+Fully documented in [`apps/api/README.md`](../api/README.md). Every
+user-scoped request carries the `X-Jimi-Key` header (`api/authHeaders.ts`).
 
 ### `POST /chat` — natural-language turn
 
@@ -134,7 +135,7 @@ Response shape:
 ```json
 {
   "conversationId": "<uuid|null>",
-  "status": "AWAITING_INFO" | "COMPLETED",
+  "status": "AWAITING_INFO" | "AWAITING_CONFIRMATION" | "NEEDS_CONNECTION" | "COMPLETED" | "CANCELLED",
   "message": "...",
   "missingFields": []
 }
@@ -144,23 +145,8 @@ The app keeps `conversationId` while `status === "AWAITING_INFO"`
 and clears it on `COMPLETED`, so multi-turn extraction works
 without any client-side state machine.
 
-### `GET /agenda?userId=u1` — read-only event list
-
-```json
-[
-  {
-    "id": 1,
-    "date": "2026-04-29",
-    "beginTime": "14:00:00",
-    "endTime": "15:00:00",
-    "type": "PRO",
-    "title": "Meeting"
-  }
-]
-```
-
-The schedule page renders this directly — by design the LLM is
-never involved in the visualisation, so it can't hallucinate.
+There is no in-app schedule page: the user's own calendar is the source
+of truth.
 
 ## Notable features
 
@@ -196,10 +182,8 @@ markdown library needed. User bubbles render as plain `<Text>`
 
 ### Anti-hallucination defenses
 
-The schedule page deliberately uses the LLM-free `GET /agenda`
-endpoint. The chat path also benefits from the backend's
-hardcoded short-circuit when the agenda is empty, plus a strong
-"never invent" preamble in the extraction prompt — see
+The extraction prompt has a strong "never invent" preamble, and schedule
+answers are built only from the events read from the calendar — see
 [`apps/api/.../global/Prompts.java`](../api/src/main/java/com/tsp/jimi_api/global/Prompts.java).
 
 ### SEO (web)

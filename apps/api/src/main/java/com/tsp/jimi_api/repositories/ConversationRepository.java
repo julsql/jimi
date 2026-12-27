@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
@@ -17,6 +18,7 @@ public interface ConversationRepository extends CrudRepository<Conversation, Str
 
     Optional<Conversation> findByIdAndUserId(String id, String userId);
 
+    @Transactional
     @Modifying
     @Query("DELETE FROM Conversation c WHERE c.userId = :userId")
     int deleteByUserId(@Param("userId") String userId);

@@ -18,7 +18,7 @@ import {
 // If a deep link or refresh lands here on mobile, send the user back home.
 const isWeb = Platform.OS === 'web';
 
-const LAST_UPDATED = 'June 25, 2026';
+const LAST_UPDATED = 'December 27, 2026';
 const CONTACT_EMAIL = 'contact@jimi.julsql.fr';
 
 interface SectionProps {
@@ -106,6 +106,11 @@ export default function PrivacyScreen() {
                 It is not linked to your name, email or IP address.
               </Bullet>
               <Bullet>
+                A random secret key generated on your device, which proves the{' '}
+                <Text style={styles.code}>userId</Text> is yours. We only store a
+                fingerprint (hash) of it.
+              </Bullet>
+              <Bullet>
                 The messages you send to Jimi, and Jimi&apos;s replies. Jimi
                 also keeps a short rolling memory of your most recent messages
                 so it can follow the conversation (e.g. &quot;delete it&quot;).
@@ -178,7 +183,8 @@ export default function PrivacyScreen() {
               </Bullet>
               <Bullet>
                 We don&apos;t use cookies for tracking. The only persisted
-                client-side value is the <Text style={styles.code}>userId</Text>.
+                client-side values are the <Text style={styles.code}>userId</Text> and
+                its secret key.
               </Bullet>
             </Section>
 
