@@ -42,6 +42,16 @@ updates:
     commit-message:
       prefix: "chore(app)"
 
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule:
+      interval: monthly
+    groups:
+      e2e:
+        patterns: ["*"]
+    commit-message:
+      prefix: "test(e2e)"
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
