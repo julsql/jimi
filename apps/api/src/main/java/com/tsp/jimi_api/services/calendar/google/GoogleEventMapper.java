@@ -1,10 +1,13 @@
 package com.tsp.jimi_api.services.calendar.google;
 
+import com.tsp.jimi_api.global.TimeZones;
 import com.tsp.jimi_api.records.CalendarEvent;
 import com.tsp.jimi_api.records.EventDraft;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -54,6 +57,18 @@ public final class GoogleEventMapper {
                             new JSONObject().put("method", "popup").put("minutes", draft.reminderMinutes()))));
         }
         return event;
+    }
+
+    /** Maps a Google event, converting its times to the user's {@code zone}. */
+    public static CalendarEvent toCalendarEvent(final JSONObject event, final ZoneId zone) {
+        CalendarEvent read = toCalendarEvent(event);
+        return read.allDay() ? read
+                : read.withTimes(convert(read.start(), zone), convert(read.end(), zone));
+    }
+
+    private static String convert(final String iso, final ZoneId zone) {
+        ZonedDateTime time = TimeZones.read(iso, zone);
+        return time == null ? iso : TimeZones.format(time);
     }
 
     /** Maps a Google event resource to JIMI's read model. */

@@ -4,6 +4,7 @@ import com.tsp.jimi_api.entities.Conversation;
 import com.tsp.jimi_api.enums.Categories;
 import com.tsp.jimi_api.enums.ConversationStatus;
 import com.tsp.jimi_api.global.Messages;
+import com.tsp.jimi_api.global.TimeZones;
 import com.tsp.jimi_api.global.Prompts;
 import com.tsp.jimi_api.records.CalendarEvent;
 import com.tsp.jimi_api.records.ChatApiRequest;
@@ -14,6 +15,7 @@ import com.tsp.jimi_api.records.EventExtraction;
 import com.tsp.jimi_api.records.ProposedAction;
 import com.tsp.jimi_api.services.calendar.CalendarProvider;
 import com.tsp.jimi_api.services.calendar.CalendarService;
+import com.tsp.jimi_api.services.calendar.EventTimes;
 import com.tsp.jimi_api.services.llm.LlmClient;
 import org.json.JSONObject;
 import org.slf4j.Logger;
@@ -23,7 +25,9 @@ import org.springframework.stereotype.Service;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Orchestrates one POST /chat round-trip (and POST /chat/confirm).
@@ -59,7 +63,7 @@ public class ChatService {
 
     public ChatApiResponse handle(final ChatApiRequest request) {
         userActivityService.touch(request.userId());
-        ZoneId zone = zoneOf(request.timezone());
+        ZoneId zone = TimeZones.orDefault(request.timezone());
 
         Conversation existing = conversationService
                 .load(request.conversationId(), request.userId())
@@ -111,8 +115,8 @@ public class ChatService {
             case CREATE -> handleCreate(provider, extraction, history, existing, request, rawJson);
             case GET -> handleGet(provider, extraction, request, existing, zone);
             case EDIT, DELETE -> calendarMode
-                    ? handleDestructiveWithConfirmation(provider, extraction, history, existing, request.userId())
-                    : handleDestructiveDirect(provider, extraction, request, existing);
+                    ? handleDestructiveWithConfirmation(provider, extraction, history, existing, request, zone)
+                    : handleDestructiveDirect(provider, extraction, request, existing, zone);
             default -> completed(extraction.getResponse(), null);
         };
     }
@@ -146,11 +150,18 @@ public class ChatService {
 
     private String execute(final CalendarProvider provider, final ProposedAction action, final String userId) {
         String lastUrl = null;
+        EventDraft changes = action.changes();
+        ZoneId zone = TimeZones.orDefault(changes.timezone());
+        Map<String, CalendarEvent> current = action.category() == Categories.EDIT && changes.start() != null
+                ? calendarService.upcomingEvents(provider, userId, zone).stream()
+                        .collect(Collectors.toMap(CalendarEvent::id, e -> e, (a, b) -> a))
+                : Map.of();
         for (String eventId : action.eventIds()) {
             if (action.category() == Categories.DELETE) {
                 provider.delete(userId, eventId);
             } else {
-                lastUrl = provider.update(userId, eventId, action.changes()).url();
+                lastUrl = provider.update(userId, eventId,
+                        EventTimes.reschedule(current.get(eventId), changes, zone)).url();
             }
         }
         return lastUrl;
@@ -170,7 +181,7 @@ public class ChatService {
                     extraction.getResponse(), missing);
         }
 
-        EventDraft draft = extraction.getNewValue().withDefaultTimezone(request.timezone());
+        EventDraft draft = extraction.getNewValue().inUserZone(request.timezone());
         CalendarEvent created = provider.create(request.userId(), draft);
         conversationService.complete(existing);
         return completed(extraction.getResponse(), created.url());
@@ -182,7 +193,7 @@ public class ChatService {
                                       final Conversation existing,
                                       final ZoneId zone) {
         conversationService.complete(existing);
-        List<CalendarEvent> events = calendarService.upcomingEvents(provider, request.userId());
+        List<CalendarEvent> events = calendarService.upcomingEvents(provider, request.userId(), zone);
         if (events.isEmpty()) {
             return completed(Messages.get(extraction.getLanguage(), Messages.Key.NO_EVENTS), null);
         }
@@ -197,9 +208,12 @@ public class ChatService {
                                                               final EventExtraction extraction,
                                                               final List<LlmClient.ChatMessage> history,
                                                               final Conversation existing,
-                                                              final String userId) {
+                                                              final ChatApiRequest request,
+                                                              final ZoneId zone) {
+        String userId = request.userId();
         String lang = extraction.getLanguage();
-        List<CalendarEvent> matches = calendarService.matchEvents(provider, userId, extraction.getOldValue());
+        List<CalendarEvent> matches =
+                calendarService.matchEvents(provider, userId, extraction.getOldValue(), zone);
 
         if (matches.isEmpty()) {
             return completed(Messages.get(lang, Messages.Key.NO_MATCH), null);
@@ -209,11 +223,15 @@ public class ChatService {
         // works). The user sees every event listed and confirms once; execution
         // acts on exactly these ids.
         List<String> eventIds = matches.stream().map(CalendarEvent::id).toList();
+        // The user's zone is frozen here: /chat/confirm does not send it again.
+        EventDraft changes = extraction.getCategory() == Categories.DELETE
+                ? extraction.getNewValue()
+                : extraction.getNewValue().inUserZone(request.timezone());
         ProposedAction action = new ProposedAction(
                 extraction.getCategory(),
                 eventIds,
-                extraction.getNewValue(),
-                summariseAction(lang, extraction.getCategory(), matches, extraction.getNewValue()),
+                changes,
+                summariseAction(lang, extraction.getCategory(), matches, changes, zone),
                 lang);
 
         Conversation saved = conversationService.persistPendingAction(existing, userId, action, history);
@@ -229,15 +247,17 @@ public class ChatService {
     private ChatApiResponse handleDestructiveDirect(final CalendarProvider provider,
                                                     final EventExtraction extraction,
                                                     final ChatApiRequest request,
-                                                    final Conversation existing) {
+                                                    final Conversation existing,
+                                                    final ZoneId zone) {
         List<CalendarEvent> matches =
-                calendarService.matchEvents(provider, request.userId(), extraction.getOldValue());
+                calendarService.matchEvents(provider, request.userId(), extraction.getOldValue(), zone);
         for (CalendarEvent target : matches) {
             if (extraction.getCategory() == Categories.DELETE) {
                 provider.delete(request.userId(), target.id());
             } else {
                 provider.update(request.userId(), target.id(),
-                        extraction.getNewValue().withDefaultTimezone(request.timezone()));
+                        EventTimes.reschedule(
+                        target, extraction.getNewValue().inUserZone(request.timezone()), zone));
             }
         }
         conversationService.complete(existing);
@@ -250,28 +270,29 @@ public class ChatService {
      * sees exactly what they're confirming.
      */
     private String summariseAction(final String lang, final Categories category,
-                                   final List<CalendarEvent> targets, final EventDraft changes) {
+                                   final List<CalendarEvent> targets, final EventDraft changes,
+                                   final ZoneId zone) {
         boolean single = targets.size() == 1;
+        String first = ConfirmationText.event(lang, targets.get(0));
         StringBuilder sb = new StringBuilder();
         if (category == Categories.DELETE) {
             sb.append(single
-                    ? Messages.get(lang, Messages.Key.DELETE_CONFIRM, targets.get(0).describe())
+                    ? Messages.get(lang, Messages.Key.DELETE_CONFIRM, first)
                     : Messages.get(lang, Messages.Key.DELETE_CONFIRM_MANY, targets.size()));
         } else {
             sb.append(single
-                    ? Messages.get(lang, Messages.Key.UPDATE_CONFIRM, targets.get(0).describe())
+                    ? Messages.get(lang, Messages.Key.UPDATE_CONFIRM, first)
                     : Messages.get(lang, Messages.Key.UPDATE_CONFIRM_MANY, targets.size()));
         }
         if (!single) {
             for (CalendarEvent e : targets) {
-                sb.append("\n- ").append(e.describe());
+                sb.append("\n- ").append(ConfirmationText.event(lang, e));
             }
         }
-        if (category != Categories.DELETE) {
-            JSONObject diff = changes == null ? new JSONObject() : changes.toJson();
-            if (diff.length() != 0) {
-                sb.append("\n").append(Messages.get(lang, Messages.Key.UPDATE_DETAILS, diff.toString()));
-            }
+        if (category != Categories.DELETE && changes != null) {
+            EventDraft shown = single
+                    ? EventTimes.reschedule(targets.get(0), changes, zone) : changes;
+            sb.append(ConfirmationText.changes(lang, shown, zone));
         }
         return sb.toString();
     }
@@ -296,17 +317,6 @@ public class ChatService {
         } catch (Exception e) {
             return Optional.ofNullable(rawJson).orElse(fallback);
         }
-    }
-
-    private static ZoneId zoneOf(final String timezone) {
-        if (timezone != null && !timezone.isBlank()) {
-            try {
-                return ZoneId.of(timezone.trim());
-            } catch (Exception ignored) {
-                // fall through to the server default
-            }
-        }
-        return ZoneId.systemDefault();
     }
 
     private ChatApiResponse completed(final String message, final String eventUrl) {

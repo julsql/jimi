@@ -4,6 +4,7 @@ import com.tsp.jimi_api.records.CalendarEvent;
 import com.tsp.jimi_api.records.EventDraft;
 import com.tsp.jimi_api.services.calendar.CalendarProvider;
 
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,6 +19,7 @@ public class FakeCalendarProvider implements CalendarProvider {
 
     public final List<EventDraft> created = new ArrayList<>();
     public final List<String> updated = new ArrayList<>();
+    public final List<EventDraft> changes = new ArrayList<>();
     public final List<String> deleted = new ArrayList<>();
 
     @Override
@@ -31,7 +33,8 @@ public class FakeCalendarProvider implements CalendarProvider {
     }
 
     @Override
-    public List<CalendarEvent> findEvents(final String userId, final String fromIso, final String toIso) {
+    public List<CalendarEvent> findEvents(final String userId, final String fromIso, final String toIso,
+                                          final ZoneId zone) {
         return events;
     }
 
@@ -46,6 +49,7 @@ public class FakeCalendarProvider implements CalendarProvider {
     @Override
     public CalendarEvent update(final String userId, final String eventId, final EventDraft changes) {
         updated.add(eventId);
+        this.changes.add(changes);
         return new CalendarEvent(eventId, changes.title(), changes.start(), changes.end(),
                 changes.isAllDay(), changes.location(), changes.attendees(), changes.description(),
                 changes.recurrence(), "https://calendar/" + eventId);

@@ -27,7 +27,28 @@ public final class Messages {
         DELETE_CONFIRM_MANY,  // arg: count (events listed after)
         UPDATE_CONFIRM,       // arg: event description
         UPDATE_CONFIRM_MANY,  // arg: count
-        UPDATE_DETAILS,       // arg: changes
+        UPDATE_DETAILS,       // heading of the change list
+        FIELD_TITLE,          // FIELD_*: arg: new value
+        FIELD_START,
+        FIELD_END,
+        FIELD_ALL_DAY,
+        FIELD_TIMEZONE,
+        FIELD_LOCATION,
+        FIELD_DESCRIPTION,
+        FIELD_ATTENDEES,
+        FIELD_RECURRENCE,
+        FIELD_REMINDER,
+        FIELD_TYPE,
+        MINUTES_BEFORE,       // arg: minutes
+        TYPE_PRO,
+        TYPE_PERSONAL,
+        DAILY,
+        WEEKLY,
+        MONTHLY,
+        YEARLY,
+        YES,
+        NO,
+        UNTITLED,
         CANCELLED,
         DELETED,
         UPDATED
@@ -65,7 +86,28 @@ public final class Messages {
         m.put(Key.DELETE_CONFIRM_MANY, "Delete these %d events? This can't be undone.");
         m.put(Key.UPDATE_CONFIRM, "Update %s?");
         m.put(Key.UPDATE_CONFIRM_MANY, "Update these %d events?");
-        m.put(Key.UPDATE_DETAILS, "New details: %s");
+        m.put(Key.UPDATE_DETAILS, "New details:");
+        m.put(Key.FIELD_TITLE, "Title: %s");
+        m.put(Key.FIELD_START, "Start: %s");
+        m.put(Key.FIELD_END, "End: %s");
+        m.put(Key.FIELD_ALL_DAY, "All day: %s");
+        m.put(Key.FIELD_TIMEZONE, "Timezone: %s");
+        m.put(Key.FIELD_LOCATION, "Location: %s");
+        m.put(Key.FIELD_DESCRIPTION, "Description: %s");
+        m.put(Key.FIELD_ATTENDEES, "Guests: %s");
+        m.put(Key.FIELD_RECURRENCE, "Repeats: %s");
+        m.put(Key.FIELD_REMINDER, "Reminder: %s");
+        m.put(Key.FIELD_TYPE, "Type: %s");
+        m.put(Key.MINUTES_BEFORE, "%d minutes before");
+        m.put(Key.TYPE_PRO, "work");
+        m.put(Key.TYPE_PERSONAL, "personal");
+        m.put(Key.DAILY, "every day");
+        m.put(Key.WEEKLY, "every week");
+        m.put(Key.MONTHLY, "every month");
+        m.put(Key.YEARLY, "every year");
+        m.put(Key.YES, "yes");
+        m.put(Key.NO, "no");
+        m.put(Key.UNTITLED, "(untitled)");
         m.put(Key.CANCELLED, "Okay, I won't make any changes. ✅");
         m.put(Key.DELETED, "Done — I've removed it from your calendar. 🗑️");
         m.put(Key.UPDATED, "Done — your calendar is updated. ✅");
@@ -84,7 +126,28 @@ public final class Messages {
         m.put(Key.DELETE_CONFIRM_MANY, "Supprimer ces %d événements ? C'est irréversible.");
         m.put(Key.UPDATE_CONFIRM, "Modifier %s ?");
         m.put(Key.UPDATE_CONFIRM_MANY, "Modifier ces %d événements ?");
-        m.put(Key.UPDATE_DETAILS, "Nouveaux détails : %s");
+        m.put(Key.UPDATE_DETAILS, "Nouveaux détails :");
+        m.put(Key.FIELD_TITLE, "Titre : %s");
+        m.put(Key.FIELD_START, "Début : %s");
+        m.put(Key.FIELD_END, "Fin : %s");
+        m.put(Key.FIELD_ALL_DAY, "Journée entière : %s");
+        m.put(Key.FIELD_TIMEZONE, "Fuseau horaire : %s");
+        m.put(Key.FIELD_LOCATION, "Lieu : %s");
+        m.put(Key.FIELD_DESCRIPTION, "Description : %s");
+        m.put(Key.FIELD_ATTENDEES, "Invités : %s");
+        m.put(Key.FIELD_RECURRENCE, "Récurrence : %s");
+        m.put(Key.FIELD_REMINDER, "Rappel : %s");
+        m.put(Key.FIELD_TYPE, "Type : %s");
+        m.put(Key.MINUTES_BEFORE, "%d minutes avant");
+        m.put(Key.TYPE_PRO, "professionnel");
+        m.put(Key.TYPE_PERSONAL, "personnel");
+        m.put(Key.DAILY, "tous les jours");
+        m.put(Key.WEEKLY, "toutes les semaines");
+        m.put(Key.MONTHLY, "tous les mois");
+        m.put(Key.YEARLY, "tous les ans");
+        m.put(Key.YES, "oui");
+        m.put(Key.NO, "non");
+        m.put(Key.UNTITLED, "(sans titre)");
         m.put(Key.CANCELLED, "D'accord, je ne change rien. ✅");
         m.put(Key.DELETED, "C'est fait — je l'ai retiré de ton calendrier. 🗑️");
         m.put(Key.UPDATED, "C'est fait — ton calendrier est à jour. ✅");

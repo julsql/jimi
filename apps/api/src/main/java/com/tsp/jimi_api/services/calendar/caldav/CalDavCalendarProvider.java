@@ -3,8 +3,10 @@ package com.tsp.jimi_api.services.calendar.caldav;
 import com.tsp.jimi_api.records.CalendarEvent;
 import com.tsp.jimi_api.records.EventDraft;
 import com.tsp.jimi_api.services.calendar.CalendarProvider;
+import com.tsp.jimi_api.services.calendar.EventTimes;
 import org.springframework.stereotype.Component;
 
+import java.time.ZoneId;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -50,17 +52,18 @@ public class CalDavCalendarProvider implements CalendarProvider {
     }
 
     @Override
-    public List<CalendarEvent> findEvents(final String userId, final String fromIso, final String toIso) {
+    public List<CalendarEvent> findEvents(final String userId, final String fromIso, final String toIso,
+                                          final ZoneId zone) {
         CalDavCredentials creds = accounts.credentials(userId);
         String xml = client.reportTimeRange(creds, toUtcStamp(fromIso), toUtcStamp(toIso));
-        return parseReport(xml);
+        return parseReport(xml, zone);
     }
 
     @Override
     public CalendarEvent create(final String userId, final EventDraft draft) {
         CalDavCredentials creds = accounts.credentials(userId);
         String uid = CalDavICalMapper.newUid();
-        String ical = CalDavICalMapper.toICalendar(draft, uid);
+        String ical = CalDavICalMapper.toICalendar(EventTimes.withDefaultEnd(draft), uid);
         client.put(creds, uid, ical);
         return CalDavICalMapper.toCalendarEvent(ical);
     }
@@ -98,6 +101,10 @@ public class CalDavCalendarProvider implements CalendarProvider {
      * driven super-linear by hostile input.
      */
     List<CalendarEvent> parseReport(final String xml) {
+        return parseReport(xml, ZoneId.systemDefault());
+    }
+
+    List<CalendarEvent> parseReport(final String xml, final ZoneId zone) {
         List<CalendarEvent> events = new ArrayList<>();
         if (xml == null) {
             return events;
@@ -116,7 +123,7 @@ public class CalDavCalendarProvider implements CalendarProvider {
             }
             String ical = unescapeXml(xml.substring(contentStart, closeTagStart)).trim();
             if (ical.contains("BEGIN:VEVENT")) {
-                events.add(CalDavICalMapper.toCalendarEvent(ical));
+                events.add(CalDavICalMapper.toCalendarEvent(ical, zone));
             }
             int closeEnd = xml.indexOf('>', closeTagStart);
             if (closeEnd < 0) {

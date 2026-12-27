@@ -22,8 +22,8 @@ class CalDavICalMapperTest {
         assertThat(ical).contains("BEGIN:VCALENDAR").contains("BEGIN:VEVENT").contains("END:VCALENDAR");
         assertThat(ical).contains("UID:uid-1");
         assertThat(ical).contains("SUMMARY:Lunch with Alex");
-        assertThat(ical).contains("DTSTART:20260620T130000");
-        assertThat(ical).contains("DTEND:20260620T140000");
+        assertThat(ical).contains("DTSTART;TZID=Europe/Paris:20260620T130000");
+        assertThat(ical).contains("DTEND;TZID=Europe/Paris:20260620T140000");
         assertThat(ical).contains("LOCATION:Café X");
         assertThat(ical).contains("DESCRIPTION:catch-up");
         assertThat(ical).contains("RRULE:FREQ=WEEKLY;BYDAY=MO");

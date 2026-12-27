@@ -7,6 +7,7 @@ import com.tsp.jimi_api.support.FakeCalendarProvider;
 import com.tsp.jimi_api.support.InMemoryAgendaRepository;
 import org.junit.jupiter.api.Test;
 
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,7 +47,7 @@ class CalendarServiceTest {
     void emptyMatcherMatchesNothing_soAnUnderspecifiedRequestNeverSweepsTheCalendar() {
         external.events = List.of(event("1", "Dentist", "2026-06-20T09:00"));
 
-        assertThat(service.matchEvents(external, "u1", EventDraft.empty())).isEmpty();
+        assertThat(service.matchEvents(external, "u1", EventDraft.empty(), ZoneOffset.UTC)).isEmpty();
     }
 
     @Test
@@ -56,7 +57,7 @@ class CalendarServiceTest {
                 event("2", "Team standup", "2026-06-20T10:00"));
 
         List<CalendarEvent> matches = service.matchEvents(external, "u1",
-                new EventDraft("dentist", null, null, null, null, null, List.of(), null, null, null, null));
+                new EventDraft("dentist", null, null, null, null, null, List.of(), null, null, null, null), ZoneOffset.UTC);
 
         assertThat(matches).extracting(CalendarEvent::id).containsExactly("1");
     }
@@ -69,7 +70,7 @@ class CalendarServiceTest {
                 event("3", "Gym", "2026-06-21T18:00"));
 
         List<CalendarEvent> matches = service.matchEvents(external, "u1",
-                new EventDraft(null, "2026-06-20", null, null, null, null, List.of(), null, null, null, null));
+                new EventDraft(null, "2026-06-20", null, null, null, null, List.of(), null, null, null, null), ZoneOffset.UTC);
 
         assertThat(matches).extracting(CalendarEvent::id).containsExactly("1", "2");
     }

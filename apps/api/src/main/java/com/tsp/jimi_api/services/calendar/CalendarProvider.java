@@ -3,6 +3,7 @@ package com.tsp.jimi_api.services.calendar;
 import com.tsp.jimi_api.records.CalendarEvent;
 import com.tsp.jimi_api.records.EventDraft;
 
+import java.time.ZoneId;
 import java.util.List;
 
 /**
@@ -33,8 +34,9 @@ public interface CalendarProvider {
     /**
      * Lists events between two ISO-8601 instants, oldest first. Used both for
      * GET answers and to resolve which event(s) an edit/delete refers to.
+     * Times come back in the user's {@code zone}.
      */
-    List<CalendarEvent> findEvents(String userId, String fromIso, String toIso);
+    List<CalendarEvent> findEvents(String userId, String fromIso, String toIso, ZoneId zone);
 
     /** Creates a new event and returns it (with provider id + deep link populated). */
     CalendarEvent create(String userId, EventDraft draft);
