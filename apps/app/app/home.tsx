@@ -12,7 +12,7 @@ import {
   ListRenderItemInfo,
   type TextInputKeyPressEvent,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Link } from 'expo-router';
 import { AppBar } from '../components/AppBar';
 import { ChatBubble } from '../components/ChatBubble';
@@ -77,6 +77,7 @@ export default function ChatScreen() {
   // until /config is read; the picker hides any provider absent from this list.
   const [enabledProviders, setEnabledProviders] = useState<CalendarProvider[] | null>(null);
   const userId = useUserId();
+  const insets = useSafeAreaInsets();
 
   const { status, errorReason, recheck, reportFailure } = useApiHealth();
   const online = status === 'online';
@@ -229,6 +230,7 @@ export default function ChatScreen() {
         const answer = await confirmAction(userId, conversationId, confirmed);
         setMessages((prev) => [...prev, toBotMessage(answer)]);
       } catch (err) {
+        appendBot("Sorry, I couldn't apply that change. Please ask me again.");
         reportFailure(
           err instanceof Error ? err.message : 'Something went wrong.',
         );
@@ -236,7 +238,7 @@ export default function ChatScreen() {
         setPending(false);
       }
     },
-    [userId, consumeAction, reportFailure],
+    [userId, consumeAction, appendBot, reportFailure],
   );
 
   function renderItem({ item, index }: ListRenderItemInfo<MessageModel>) {
@@ -313,15 +315,11 @@ export default function ChatScreen() {
       <View style={styles.container}>
         <AppBar />
         <KeyboardAvoidingView
-          behavior={
-            Platform.OS === 'ios'
-              ? 'padding'
-              : Platform.OS === 'android'
-                ? 'height'
-                : undefined
-          }
+          // Android is edge-to-edge: the window no longer resizes for the keyboard.
+          behavior={Platform.OS === 'web' ? undefined : 'padding'}
           style={styles.flex}
-          keyboardVerticalOffset={0}
+          // The view measures itself inside the safe area, the keyboard in the window.
+          keyboardVerticalOffset={insets.top}
         >
           <View style={styles.contentWrap}>
             <View style={styles.content}>
