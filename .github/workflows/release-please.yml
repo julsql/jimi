@@ -2,8 +2,11 @@
 #
 # release-please lit les conventional commits et maintient une PR de release
 # unique pour tout le depot. La fusionner pose un tag par composant
-# (api-v1.2.0, app-v3.2.0). Le deploiement web/API suit deja main via Keel ; les
-# tags servent de repere pour les builds natifs publies a la main sur les stores.
+# (api-v1.2.0, app-v3.2.0). Le deploiement web/API suit deja main via Keel ; une
+# release de l'app declenche en plus la publication sur les stores.
+#
+# La publication est appelee d'ici : une release creee avec GITHUB_TOKEN ne
+# declenche aucun autre workflow (`on: release` ne partirait jamais).
 name: release-please
 
 on:
@@ -18,8 +21,20 @@ permissions:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    outputs:
+      app_released: ${{ steps.release.outputs['apps/app--release_created'] }}
+      app_tag: ${{ steps.release.outputs['apps/app--tag_name'] }}
     steps:
       - uses: googleapis/release-please-action@v5
+        id: release
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  stores:
+    needs: release-please
+    if: needs.release-please.outputs.app_released == 'true'
+    uses: ./.github/workflows/store-release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.app_tag }}
+    secrets: inherit
