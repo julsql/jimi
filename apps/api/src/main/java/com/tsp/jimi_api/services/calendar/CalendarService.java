@@ -6,6 +6,7 @@ import com.tsp.jimi_api.services.calendar.local.LocalDbCalendarProvider;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
@@ -70,12 +71,14 @@ public class CalendarService {
     }
 
     /** Events in the default look-around window, used to answer GET questions. */
-    public List<CalendarEvent> upcomingEvents(final CalendarProvider provider, final String userId) {
+    public List<CalendarEvent> upcomingEvents(final CalendarProvider provider, final String userId,
+                                              final ZoneId zone) {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         return provider.findEvents(
                 userId,
                 now.minusDays(LOOKBACK_DAYS).toString(),
-                now.plusDays(LOOKAHEAD_DAYS).toString());
+                now.plusDays(LOOKAHEAD_DAYS).toString(),
+                zone);
     }
 
     /**
@@ -83,14 +86,15 @@ public class CalendarService {
      * An empty matcher (no title and no date) returns nothing on purpose.
      */
     public List<CalendarEvent> matchEvents(final CalendarProvider provider,
-                                           final String userId, final EventDraft matcher) {
+                                           final String userId, final EventDraft matcher,
+                                           final ZoneId zone) {
         if (matcher == null || (isBlank(matcher.title()) && isBlank(matcher.start()))) {
             return List.of();
         }
         String titleNeedle = matcher.title() == null ? null : matcher.title().toLowerCase(Locale.ROOT).trim();
         String dateNeedle = datePart(matcher.start());
 
-        return upcomingEvents(provider, userId).stream()
+        return upcomingEvents(provider, userId, zone).stream()
                 .filter(e -> titleNeedle == null
                         || (e.title() != null && e.title().toLowerCase(Locale.ROOT).contains(titleNeedle)))
                 .filter(e -> dateNeedle == null

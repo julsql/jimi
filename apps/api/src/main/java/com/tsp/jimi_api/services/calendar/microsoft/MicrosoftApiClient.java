@@ -12,7 +12,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import java.time.ZoneId;
 
 /**
  * Thin authenticated HTTP layer over the Microsoft Graph calendar API. Pulls a
@@ -29,7 +28,6 @@ public class MicrosoftApiClient {
     // The JDK client behind a default RestTemplate cannot send PATCH.
     private final RestTemplate restTemplate =
             new RestTemplate(new HttpComponentsClientHttpRequestFactory());
-    private final String defaultTimezone = ZoneId.systemDefault().getId();
 
     @Autowired
     public MicrosoftApiClient(final MicrosoftTokenStore tokens) {
@@ -41,7 +39,7 @@ public class MicrosoftApiClient {
         this.base = base;
     }
 
-    /** Events overlapping [from, to] via calendarView, returned in the user's tz. */
+    /** Events overlapping [from, to] via calendarView, returned in UTC. */
     public JSONObject listEvents(final String userId, final String fromIso, final String toIso) {
         String url = UriComponentsBuilder.fromUriString(base + "/calendarView")
                 .queryParam("startDateTime", fromIso)
@@ -69,9 +67,8 @@ public class MicrosoftApiClient {
                             final String url, final String body) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(tokens.validAccessToken(userId));
-        // Ask Graph to return calendarView times in the user's timezone rather
-        // than UTC, so the wall-clock hour shown to the user is correct.
-        headers.add("Prefer", "outlook.timezone=\"" + defaultTimezone + "\"");
+        // Always read UTC: the mapper converts to each user's own timezone.
+        headers.add("Prefer", "outlook.timezone=\"UTC\"");
         if (body != null) {
             headers.setContentType(MediaType.APPLICATION_JSON);
         }

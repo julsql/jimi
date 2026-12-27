@@ -40,6 +40,11 @@ public record CalendarEvent(
         attendees = attendees == null ? List.of() : List.copyOf(attendees);
     }
 
+    public CalendarEvent withTimes(final String newStart, final String newEnd) {
+        return new CalendarEvent(id, title, newStart, newEnd, allDay, location, attendees,
+                description, recurrence, url);
+    }
+
     public JSONObject toJson() {
         JSONObject json = new JSONObject();
         json.put("id", id);

@@ -1,10 +1,14 @@
 package com.tsp.jimi_api.services.calendar.microsoft;
 
+import com.tsp.jimi_api.global.TimeZones;
 import com.tsp.jimi_api.records.CalendarEvent;
 import com.tsp.jimi_api.records.EventDraft;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,9 +47,8 @@ public final class MicrosoftEventMapper {
         if (draft.start() != null) {
             event.put("start", timePoint(draft.start(), allDay, timezone));
         }
-        if (draft.end() != null || draft.start() != null) {
-            String end = draft.end() != null ? draft.end() : draft.start();
-            event.put("end", timePoint(end, allDay, timezone));
+        if (draft.end() != null) {
+            event.put("end", timePoint(draft.end(), allDay, timezone));
         }
 
         if (!draft.attendees().isEmpty()) {
@@ -63,6 +66,29 @@ public final class MicrosoftEventMapper {
             event.put("reminderMinutesBeforeStart", draft.reminderMinutes());
         }
         return event;
+    }
+
+    /** Maps a Graph event read in UTC, converting its times to the user's {@code zone}. */
+    public static CalendarEvent toCalendarEvent(final JSONObject event, final ZoneId zone) {
+        CalendarEvent read = toCalendarEvent(event);
+        if (read.allDay()) {
+            return read.withTimes(day(read.start()), day(read.end()));
+        }
+        return read.withTimes(
+                convert(read.start(), event.optJSONObject("start"), zone),
+                convert(read.end(), event.optJSONObject("end"), zone));
+    }
+
+    /** All-day bounds are midnights; round to the nearest one if Graph shifted them. */
+    private static String day(final String iso) {
+        ZonedDateTime time = TimeZones.read(iso, ZoneOffset.UTC);
+        return time == null ? iso : time.plusHours(12).toLocalDate().toString();
+    }
+
+    private static String convert(final String iso, final JSONObject point, final ZoneId zone) {
+        ZoneId source = point == null ? null : TimeZones.parse(point.optString("timeZone", null));
+        ZonedDateTime time = source == null ? null : TimeZones.read(iso, source);
+        return time == null ? iso : TimeZones.format(time.withZoneSameInstant(zone));
     }
 
     public static CalendarEvent toCalendarEvent(final JSONObject event) {

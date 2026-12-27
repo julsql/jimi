@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.sql.Date;
 import java.sql.Time;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.StreamSupport;
@@ -49,7 +50,8 @@ public class LocalDbCalendarProvider implements CalendarProvider {
     }
 
     @Override
-    public List<CalendarEvent> findEvents(final String userId, final String fromIso, final String toIso) {
+    public List<CalendarEvent> findEvents(final String userId, final String fromIso, final String toIso,
+                                          final ZoneId zone) {
         List<CalendarEvent> events = new ArrayList<>();
         for (Agenda a : repository.findByUserId(userId)) {
             events.add(toCalendarEvent(a));

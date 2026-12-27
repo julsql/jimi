@@ -1,6 +1,7 @@
 package com.tsp.jimi_api.records;
 
 import com.tsp.jimi_api.enums.Type;
+import com.tsp.jimi_api.global.TimeZones;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -69,6 +70,21 @@ public record EventDraft(
         }
         return new EventDraft(title, start, end, allDay, defaultZone, location,
                 attendees, description, recurrence, reminderMinutes, type);
+    }
+
+    public EventDraft withTimes(final String newStart, final String newEnd) {
+        return new EventDraft(title, newStart, newEnd, allDay, timezone, location,
+                attendees, description, recurrence, reminderMinutes, type);
+    }
+
+    /** Drops an unknown timezone id, then applies the user's zone when none is left. */
+    public EventDraft inUserZone(final String userTimezone) {
+        EventDraft cleaned = timezone != null && TimeZones.parse(timezone) == null
+                ? new EventDraft(title, start, end, allDay, null, location, attendees,
+                        description, recurrence, reminderMinutes, type)
+                : this;
+        return cleaned.withDefaultTimezone(
+                TimeZones.parse(userTimezone) == null ? null : userTimezone.trim());
     }
 
     public boolean isEmpty() {

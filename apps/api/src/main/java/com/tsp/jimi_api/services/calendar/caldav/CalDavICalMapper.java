@@ -1,8 +1,13 @@
 package com.tsp.jimi_api.services.calendar.caldav;
 
+import com.tsp.jimi_api.global.TimeZones;
 import com.tsp.jimi_api.records.CalendarEvent;
 import com.tsp.jimi_api.records.EventDraft;
 
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -28,6 +33,8 @@ import java.util.List;
 public final class CalDavICalMapper {
 
     private static final String CRLF = "\r\n";
+    private static final DateTimeFormatter ICAL_LOCAL =
+            DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss");
 
     private CalDavICalMapper() {
     }
@@ -47,8 +54,10 @@ public final class CalDavICalMapper {
         sb.append("UID:").append(uid).append(CRLF);
 
         appendIfPresent(sb, "SUMMARY", draft.title());
-        appendDate(sb, "DTSTART", draft.start(), allDay);
-        appendDate(sb, "DTEND", draft.end(), allDay);
+        ZoneId zone = TimeZones.parse(draft.timezone());
+        boolean recurring = draft.recurrence() != null;
+        appendDate(sb, "DTSTART", draft.start(), allDay, zone, recurring);
+        appendDate(sb, "DTEND", draft.end(), allDay, zone, recurring);
         appendIfPresent(sb, "LOCATION", draft.location());
         appendIfPresent(sb, "DESCRIPTION", draft.description());
 
@@ -89,12 +98,66 @@ public final class CalDavICalMapper {
                 firstNonNull(changes.recurrence(), current.recurrence()),
                 changes.reminderMinutes(),
                 changes.type());
-        return toICalendar(merged, uid);
+        String updated = toICalendar(merged, uid);
+        // Untouched times keep their original line, hence their original timezone.
+        if (changes.allDay() == null && changes.start() == null) {
+            updated = keepOriginal(updated, existingICal, "DTSTART");
+        }
+        if (changes.allDay() == null && changes.end() == null) {
+            updated = keepOriginal(updated, existingICal, "DTEND");
+        }
+        return updated;
+    }
+
+    private static String keepOriginal(final String updated, final String existing,
+                                       final String prop) {
+        String original = eventLines(existing).stream()
+                .filter(line -> isProperty(line, prop))
+                .findFirst()
+                .orElse(null);
+        if (original == null) {
+            return updated;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String line : updated.split(CRLF)) {
+            sb.append(isProperty(line, prop) ? original : line).append(CRLF);
+        }
+        return sb.toString();
+    }
+
+    private static boolean isProperty(final String line, final String prop) {
+        return line.startsWith(prop + ":") || line.startsWith(prop + ";");
+    }
+
+    /** The VEVENT's own properties, without VTIMEZONE or VALARM blocks. */
+    private static List<String> eventLines(final String ical) {
+        List<String> out = new ArrayList<>();
+        boolean inEvent = false;
+        int nested = 0;
+        for (String line : unfold(ical)) {
+            if (line.equalsIgnoreCase("BEGIN:VEVENT")) {
+                inEvent = true;
+            } else if (inEvent && line.equalsIgnoreCase("END:VEVENT")) {
+                break;
+            } else if (inEvent && line.startsWith("BEGIN:")) {
+                nested++;
+            } else if (inEvent && line.startsWith("END:")) {
+                nested--;
+            } else if (inEvent && nested == 0) {
+                out.add(line);
+            }
+        }
+        return out;
     }
 
     /** Parses a single VEVENT out of an iCalendar document into the read model. */
     public static CalendarEvent toCalendarEvent(final String ical) {
-        List<String> lines = unfold(ical);
+        return toCalendarEvent(ical, ZoneId.systemDefault());
+    }
+
+    /** Same, with UTC and TZID times converted to the user's {@code zone}. */
+    public static CalendarEvent toCalendarEvent(final String ical, final ZoneId zone) {
+        List<String> lines = eventLines(ical);
 
         String uid = null;
         String summary = null;
@@ -130,9 +193,10 @@ public final class CalDavICalMapper {
                 case "DTSTART" -> {
                     boolean date = isDateValue(name);
                     allDay = allDay || date;
-                    start = parseIcalDate(value, date);
+                    start = date ? parseIcalDate(value, true) : inZone(name, value, zone);
                 }
-                case "DTEND" -> end = parseIcalDate(value, isDateValue(name));
+                case "DTEND" -> end = isDateValue(name)
+                        ? parseIcalDate(value, true) : inZone(name, value, zone);
                 default -> { /* ignore other props */ }
             }
         }
@@ -154,15 +218,31 @@ public final class CalDavICalMapper {
         }
     }
 
-    private static void appendDate(final StringBuilder sb, final String prop,
-                                   final String iso, final boolean allDay) {
+    /**
+     * Without a zone (older clients) the time stays floating. With one, a single
+     * event is written in UTC; a recurring one keeps a TZID so that it stays at
+     * the same wall-clock time across daylight saving changes.
+     */
+    private static void appendDate(final StringBuilder sb, final String prop, final String iso,
+                                   final boolean allDay, final ZoneId zone,
+                                   final boolean recurring) {
         if (iso == null) {
             return;
         }
         if (allDay) {
             sb.append(prop).append(";VALUE=DATE:").append(datePart(iso).replace("-", "")).append(CRLF);
-        } else {
+            return;
+        }
+        ZonedDateTime time = zone == null ? null : TimeZones.read(iso, zone);
+        if (time == null) {
             sb.append(prop).append(':').append(toIcalDateTime(iso)).append(CRLF);
+        } else if (recurring) {
+            sb.append(prop).append(";TZID=").append(zone.getId()).append(':')
+                    .append(time.format(ICAL_LOCAL)).append(CRLF);
+        } else {
+            sb.append(prop).append(':')
+                    .append(time.withZoneSameInstant(ZoneOffset.UTC).format(ICAL_LOCAL))
+                    .append('Z').append(CRLF);
         }
     }
 
@@ -209,6 +289,22 @@ public final class CalDavICalMapper {
         String mm = time.length() >= 4 ? time.substring(2, 4) : "00";
         String ss = time.length() >= 6 ? time.substring(4, 6) : "00";
         return date + "T" + hh + ":" + mm + ":" + ss;
+    }
+
+    private static String inZone(final String name, final String value, final ZoneId zone) {
+        String local = parseIcalDate(value, false);
+        ZoneId source = value.trim().endsWith("Z") ? ZoneOffset.UTC : TimeZones.parse(tzid(name));
+        ZonedDateTime time = source == null ? null : TimeZones.read(local, source);
+        return time == null ? local : TimeZones.format(time.withZoneSameInstant(zone));
+    }
+
+    private static String tzid(final String name) {
+        for (String param : name.split(";")) {
+            if (param.regionMatches(true, 0, "TZID=", 0, 5)) {
+                return param.substring(5).replace("\"", "");
+            }
+        }
+        return null;
     }
 
     private static boolean isDateValue(final String propName) {

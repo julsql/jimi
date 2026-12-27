@@ -5,6 +5,7 @@ import com.tsp.jimi_api.records.CalendarEvent;
 import com.tsp.jimi_api.records.EventDraft;
 import com.tsp.jimi_api.services.CalendarAccountService;
 import com.tsp.jimi_api.services.calendar.CalendarProvider;
+import com.tsp.jimi_api.services.calendar.EventTimes;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.stereotype.Component;
@@ -45,13 +46,14 @@ public class MicrosoftCalendarProvider implements CalendarProvider {
     }
 
     @Override
-    public List<CalendarEvent> findEvents(final String userId, final String fromIso, final String toIso) {
+    public List<CalendarEvent> findEvents(final String userId, final String fromIso, final String toIso,
+                                          final ZoneId zone) {
         JSONObject response = api.listEvents(userId, fromIso, toIso);
         List<CalendarEvent> events = new ArrayList<>();
         JSONArray items = response.optJSONArray("value");
         if (items != null) {
             for (int i = 0; i < items.length(); i++) {
-                events.add(MicrosoftEventMapper.toCalendarEvent(items.getJSONObject(i)));
+                events.add(MicrosoftEventMapper.toCalendarEvent(items.getJSONObject(i), zone));
             }
         }
         return events;
@@ -60,7 +62,7 @@ public class MicrosoftCalendarProvider implements CalendarProvider {
     @Override
     public CalendarEvent create(final String userId, final EventDraft draft) {
         JSONObject created = api.insertEvent(userId,
-                MicrosoftEventMapper.toGraphEvent(draft, defaultTimezone));
+                MicrosoftEventMapper.toGraphEvent(EventTimes.withDefaultEnd(draft), defaultTimezone));
         return MicrosoftEventMapper.toCalendarEvent(created);
     }
 
