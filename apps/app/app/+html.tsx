@@ -1,4 +1,4 @@
-import { ScrollViewStyleReset } from 'expo-router/html';
+import { ScrollViewStyleReset, useServerDocumentContext } from 'expo-router/html';
 import type { PropsWithChildren } from 'react';
 
 // Mobile web: when the on-screen keyboard opens, the layout viewport
@@ -34,8 +34,11 @@ const viewportSyncScript = `
 `;
 
 export default function Root({ children }: PropsWithChildren) {
+  // Since Expo SDK 58 a custom root must render these: they carry the JS bundle.
+  const { headNodes, bodyNodes, htmlAttributes, bodyAttributes } = useServerDocumentContext();
+
   return (
-    <html lang="en">
+    <html {...htmlAttributes} lang="en">
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
@@ -52,8 +55,12 @@ export default function Root({ children }: PropsWithChildren) {
           data-website-id="baf36dd9-1192-4211-b038-df8f359b14cd"
           data-domains="jimi.julsql.fr"
         />
+        {headNodes}
       </head>
-      <body>{children}</body>
+      <body {...bodyAttributes}>
+        {children}
+        {bodyNodes}
+      </body>
     </html>
   );
 }

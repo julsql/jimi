@@ -9,6 +9,8 @@
 - **Le mode legacy reste le défaut.** Les apps déjà installées envoient
   `calendarMode=false` et ne gèrent pas la confirmation : ne pas casser ce
   contrat tant qu'elles circulent.
+- **Un `userId` ne suffit jamais.** Tout endpoint qui lit ou modifie les
+  données d'un utilisateur passe par `UserAuthService` (en-tête `X-Jimi-Key`).
 - **Aucun contenu d'agenda n'est persisté** côté API, et les jetons OAuth sont
   chiffrés (AES-256-GCM, `TOKEN_ENCRYPTION_KEY`).
 

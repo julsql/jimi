@@ -41,6 +41,7 @@ apps/app/
 │   ├── apiServicePost.ts       # POST /chat + POST /chat/confirm clients
 │   ├── calendarConnection.ts   # multi-provider connect (OAuth + CalDAV) + GET/DELETE /connections
 │   ├── nativeCalendar.ts       # deep-link into the device calendar app
+│   ├── authHeaders.ts          # X-Jimi-Key header (secret from installAuth.ts)
 │   └── healthcheck.ts          # /chat probe used at startup
 ├── components/
 │   ├── AppBar.tsx              # logo + status pill + calendar/info buttons
@@ -94,7 +95,8 @@ Status drives the inline action attached to the bot bubble (see
 - `NEEDS_CONNECTION` → show a single "Connect a calendar" button that opens a
   provider picker (`components/ConnectCalendarSheet.tsx`):
     - **Google Calendar** / **Outlook / Microsoft 365** → OAuth in a browser
-      session (`connectOAuth(userId, provider)`), then poll `/connections`.
+    session (`connectOAuth(userId, provider)`), confirmed with
+      `POST /connect/complete` (also from the `/connected` screen).
     - **Apple iCloud / Other (CalDAV)** → a credentials form (server URL,
       username, app-specific password) that POSTs to `/connect/caldav`
       (`connectCalDav`) and shows inline errors on failure.

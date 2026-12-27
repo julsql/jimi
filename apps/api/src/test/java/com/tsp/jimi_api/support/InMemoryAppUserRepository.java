@@ -23,6 +23,16 @@ public class InMemoryAppUserRepository implements AppUserRepository {
     }
 
     @Override
+    public int claim(final String userId, final String hash) {
+        AppUser user = store.get(userId);
+        if (user == null || user.getSecretHash() != null) {
+            return 0;
+        }
+        user.setSecretHash(hash);
+        return 1;
+    }
+
+    @Override
     public int deleteByUserId(final String userId) {
         return store.remove(userId) != null ? 1 : 0;
     }

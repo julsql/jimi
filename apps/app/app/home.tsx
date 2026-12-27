@@ -33,6 +33,7 @@ import { sendMessage, confirmAction } from '../api/apiServicePost';
 import {
   connectOAuth,
   connectCalDav,
+  fetchConnectTicket,
   isCalendarConnected,
   fetchEnabledProviders,
   type CalDavCredentials,
@@ -183,13 +184,26 @@ export default function ChatScreen() {
     setConnectSheet(null);
   }, [connectSheet, consumeAction, appendBot, submit]);
 
+  const connectTicketRef = useRef<string | null>(null);
+  useEffect(() => {
+    connectTicketRef.current = null;
+    if (!connectSheet || !userId) return;
+    let cancelled = false;
+    fetchConnectTicket(userId).then((ticket) => {
+      if (!cancelled) connectTicketRef.current = ticket;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [connectSheet, userId]);
+
   // OAuth providers (Google, Microsoft): on success we close the sheet and run
   // finishConnect. On failure we return false so the sheet shows its own retry
   // hint and stays open.
   const handleConnectOAuth = useCallback(
     async (provider: OAuthProvider): Promise<boolean> => {
       if (!userId) return false;
-      const ok = await connectOAuth(userId, provider);
+      const ok = await connectOAuth(userId, provider, connectTicketRef.current);
       if (ok) finishConnect();
       return ok;
     },

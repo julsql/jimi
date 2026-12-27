@@ -211,4 +211,22 @@ class ChatServiceTest {
         assertThat(response.status()).isEqualTo(ConversationStatus.COMPLETED);
         assertThat(agendaRepo.count()).isZero();
     }
+
+    @Test
+    void get_summarisesTheUsersQuestion_notTheLlmAcknowledgement() {
+        external.events = List.of(new CalendarEvent("evt-9", "Dentist", "2026-06-20T09:00",
+                null, false, null, List.of(), null, null, "url/evt-9"));
+        llm.enqueue("""
+                { "category": "GET", "response": "Let me check your calendar." }
+                """);
+        llm.enqueue("""
+                { "answer": "You have the dentist." }
+                """);
+
+        ChatApiResponse response = send("Am I free on Saturday?");
+
+        assertThat(response.message()).isEqualTo("You have the dentist.");
+        assertThat(llm.lastHistory).last()
+                .extracting(m -> m.content()).isEqualTo("User question: Am I free on Saturday?");
+    }
 }

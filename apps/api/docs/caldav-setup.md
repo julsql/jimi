@@ -104,3 +104,8 @@ DELETE /connect/caldav?userId=u1   →   200 {"disconnected": true}
   collection path and a trailing `/`.
 - **Encryption errors** — `TOKEN_ENCRYPTION_KEY` is not set. Generate one with
   `openssl rand -base64 32`.
+
+## URL restrictions
+
+The server only contacts `https` URLs resolving to public addresses, and does not
+follow redirects: give the final collection URL.

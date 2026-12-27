@@ -42,4 +42,25 @@ class OAuthStateCodecTest {
 
         assertThatThrownBy(() -> codec.verify(tampered)).isInstanceOf(RuntimeException.class);
     }
+
+    @Test
+    void connectTicketAndStateAreNotInterchangeable() {
+        String ticket = codec.issueConnectTicket("user-42");
+
+        assertThat(codec.verifyConnectTicket(ticket)).isEqualTo("user-42");
+        assertThatThrownBy(() -> codec.verify(ticket)).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> codec.verifyConnectTicket(codec.issue("user-42", null).state()))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aPendingLinkRoundTrips_andIsNotAState() {
+        OAuthStateCodec.PendingLink link = new OAuthStateCodec.PendingLink("google", "u", "code", "cv");
+        String pending = codec.issuePending(link);
+
+        assertThat(codec.verifyPending(pending)).isEqualTo(link);
+        assertThatThrownBy(() -> codec.verify(pending)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> codec.verifyPending(codec.issue("u", null).state()))
+                .isInstanceOf(IllegalStateException.class);
+    }
 }

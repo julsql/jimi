@@ -1,22 +1,31 @@
 package com.tsp.jimi_api.services.calendar.caldav;
 
-import org.springframework.http.HttpEntity;
+import org.apache.hc.client5.http.DnsResolver;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.io.entity.EntityUtils;
+import org.apache.hc.core5.http.io.support.ClassicRequestBuilder;
+import org.apache.hc.core5.util.Timeout;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestTemplate;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 
 /**
- * Thin HTTP layer over a CalDAV calendar <em>collection</em>, using Spring's
- * {@link RestTemplate} to match the project's existing style. CalDAV verbs that
- * {@link HttpMethod} has no constant for (PROPFIND, REPORT) are issued via
- * {@link HttpMethod#valueOf(String)}.
+ * Thin HTTP layer over a CalDAV calendar <em>collection</em>. Uses Apache
+ * HttpClient: the JDK client behind {@code RestTemplate} rejects the CalDAV verbs
+ * (PROPFIND, REPORT).
  *
  * <p>Auth is HTTP Basic (username + app-specific password); there is no token
  * to refresh. Each method takes the {@link CalDavCredentials} so the client
@@ -25,14 +34,68 @@ import java.util.List;
 @Component
 public class CalDavClient {
 
-    private static final HttpMethod PROPFIND = HttpMethod.valueOf("PROPFIND");
-    private static final HttpMethod REPORT = HttpMethod.valueOf("REPORT");
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final CalDavUrlGuard guard;
+    private final CloseableHttpClient http;
+
+    public CalDavClient(final CalDavUrlGuard guard) {
+        this.guard = guard;
+        this.http = httpClient(guard);
+    }
+
+    // No redirects (they could point inside the network) and guarded resolution.
+    private static CloseableHttpClient httpClient(final CalDavUrlGuard guard) {
+        DnsResolver resolver = new DnsResolver() {
+            @Override
+            public InetAddress[] resolve(final String host) throws UnknownHostException {
+                return guard.resolve(host);
+            }
+
+            @Override
+            public String resolveCanonicalHostname(final String host) {
+                return host;
+            }
+        };
+        return HttpClients.custom()
+                .disableRedirectHandling()
+                .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
+                        .setDnsResolver(resolver)
+                        .setDefaultConnectionConfig(ConnectionConfig.custom()
+                                .setConnectTimeout(Timeout.ofSeconds(10))
+                                .setSocketTimeout(Timeout.ofSeconds(20))
+                                .build())
+                        .build())
+                .build();
+    }
+
+    /** Sends one request and returns the body; anything but a 2xx throws. */
+    private String send(final String url, final String method, final HttpHeaders headers,
+                        final String body) {
+        URI uri = URI.create(url.replace(" ", "%20"));
+        guard.check(uri);
+        ClassicRequestBuilder request = ClassicRequestBuilder.create(method).setUri(uri);
+        headers.forEach((name, values) -> values.stream()
+                .filter(value -> !HttpHeaders.CONTENT_TYPE.equalsIgnoreCase(name))
+                .forEach(value -> request.addHeader(name, value)));
+        if (body != null) {
+            request.setEntity(body, ContentType.parse(String.valueOf(headers.getContentType())));
+        }
+        try {
+            return http.execute(request.build(), response -> {
+                if (response.getCode() / 100 != 2) {
+                    throw new IOException("CalDAV server answered " + response.getCode() + ".");
+                }
+                return response.getEntity() == null
+                        ? "" : EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException(e.getMessage(), e);
+        }
+    }
 
     /**
      * Validates credentials by issuing a {@code PROPFIND Depth: 0} against the
-     * collection URL. Returns true on any 2xx response.
+     * collection URL. Returns true on any 2xx response, throws otherwise.
      */
     public boolean validate(final CalDavCredentials creds) {
         HttpHeaders headers = baseHeaders(creds);
@@ -40,10 +103,8 @@ public class CalDavClient {
         String body = """
                 <?xml version="1.0" encoding="utf-8"?>
                 <d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>""";
-        ResponseEntity<String> response = restTemplate.exchange(
-                creds.collectionUrl(), PROPFIND,
-                new HttpEntity<>(body, xml(headers)), String.class);
-        return response.getStatusCode().is2xxSuccessful();
+        send(creds.collectionUrl(), "PROPFIND", xml(headers), body);
+        return true;
     }
 
     /**
@@ -66,32 +127,24 @@ public class CalDavClient {
                     </c:comp-filter>
                   </c:filter>
                 </c:calendar-query>""".formatted(startUtc, endUtc);
-        ResponseEntity<String> response = restTemplate.exchange(
-                creds.collectionUrl(), REPORT,
-                new HttpEntity<>(body, xml(headers)), String.class);
-        return response.getBody();
+        return send(creds.collectionUrl(), "REPORT", xml(headers), body);
     }
 
     /** PUTs an iCalendar document to {@code <collection>/<uid>.ics}. */
     public void put(final CalDavCredentials creds, final String uid, final String ical) {
         HttpHeaders headers = baseHeaders(creds);
         headers.setContentType(MediaType.parseMediaType("text/calendar; charset=utf-8"));
-        restTemplate.exchange(resourceUrl(creds, uid), HttpMethod.PUT,
-                new HttpEntity<>(ical, headers), String.class);
+        send(resourceUrl(creds, uid), "PUT", headers, ical);
     }
 
     /** GETs the raw .ics for an event. */
     public String get(final CalDavCredentials creds, final String uid) {
-        ResponseEntity<String> response = restTemplate.exchange(
-                resourceUrl(creds, uid), HttpMethod.GET,
-                new HttpEntity<>(baseHeaders(creds)), String.class);
-        return response.getBody();
+        return send(resourceUrl(creds, uid), "GET", baseHeaders(creds), null);
     }
 
     /** DELETEs {@code <collection>/<uid>.ics}. */
     public void delete(final CalDavCredentials creds, final String uid) {
-        restTemplate.exchange(resourceUrl(creds, uid), HttpMethod.DELETE,
-                new HttpEntity<>(baseHeaders(creds)), String.class);
+        send(resourceUrl(creds, uid), "DELETE", baseHeaders(creds), null);
     }
 
     private String resourceUrl(final CalDavCredentials creds, final String uid) {

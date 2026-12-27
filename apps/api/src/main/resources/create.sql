@@ -40,6 +40,7 @@ CREATE TABLE app_user (
     user_id VARCHAR(255) PRIMARY KEY,
     first_seen_at TIMESTAMP NOT NULL,
     last_seen_at TIMESTAMP NOT NULL,
+    secret_hash VARCHAR(64),
     INDEX idx_app_user_last_seen (last_seen_at)
 );
 
