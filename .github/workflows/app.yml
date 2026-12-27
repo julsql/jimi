@@ -1,7 +1,7 @@
 # Client Expo (web, iOS, Android) : typecheck, puis image web.
 #
 # Seule la cible web est deployee par la CI. Les builds natifs (Play Store,
-# App Store) restent manuels : voir apps/app/README.md.
+# App Store) partent a chaque release de l'app : voir store-release.yml.
 name: app
 
 on:

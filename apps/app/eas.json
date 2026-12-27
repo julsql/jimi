@@ -1,7 +1,7 @@
 {
   "cli": {
     "version": ">= 18.9.1",
-    "appVersionSource": "local"
+    "appVersionSource": "remote"
   },
   "build": {
     "development": {
@@ -18,7 +18,7 @@
       }
     },
     "production": {
-      "autoIncrement": false,
+      "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_URL": "https://jimi-api.julsql.fr"
       }
@@ -26,6 +26,10 @@
   },
   "submit": {
     "production": {
+      "android": {
+        "track": "production",
+        "releaseStatus": "completed"
+      },
       "ios": {
         "ascAppId": "6764839053"
       }

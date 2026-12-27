@@ -43,12 +43,12 @@ séparées touchent toutes `.release-please-manifest.json` et se mettent en
 conflit, et release-please ne rebase pas ses propres PR.
 
 Les **tags restent par composant** (`api-v1.1.0`, `app-v3.2.0`). Le web et l'API
-se déploient déjà à chaque push sur `main` ; les tags servent de repère pour les
-builds natifs envoyés à la main aux stores.
+se déploient déjà à chaque push sur `main`. Une release de l'app publie en plus
+les builds natifs sur les stores (`store-release.yml`, voir `apps/app/README.md`).
 
 Pour l'app, release-please met à jour `package.json`, `app.json`,
 `android/app/build.gradle` et `Info.plist`. Les numéros de build (`versionCode`,
-`CFBundleVersion`) restent à incrémenter à la main avant chaque envoi.
+`CFBundleVersion`) sont incrémentés par EAS.
 
 **Ne jamais rebaser une PR de release à la main.** Si elle diverge, la fermer et
 relancer le workflow `release-please`.
