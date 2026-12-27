@@ -16,6 +16,7 @@ import java.time.Instant;
 @Repository
 public interface ChatContextRepository extends CrudRepository<ChatContext, String> {
 
+    @Transactional
     @Modifying
     @Query("DELETE FROM ChatContext c WHERE c.userId = :userId")
     int deleteByUserId(@Param("userId") String userId);

@@ -6,6 +6,10 @@ import com.tsp.jimi_api.records.ChatApiResponse;
 import com.tsp.jimi_api.records.ConfirmRequest;
 import com.tsp.jimi_api.services.ChatService;
 import com.tsp.jimi_api.services.llm.LlmException;
+import com.tsp.jimi_api.services.auth.UserAuthService;
+import org.springframework.web.bind.annotation.RequestHeader;
+import com.tsp.jimi_api.enums.ConversationStatus;
+import java.util.List;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
@@ -38,9 +42,16 @@ public class ChatController {
     private static final String CHAT_ERROR = "Chat request failed.";
     private static final String CONFIRM_ERROR = "Confirmation failed.";
 
+    private static final String UPDATE_REQUIRED =
+            "Please update JIMI to the latest version to keep using it.\n"
+                    + "Mettez JIMI à jour pour continuer à l'utiliser.";
+
     private final ChatService chatService;
 
-    public ChatController(final ChatService chatService) {
+    private final UserAuthService auth;
+
+    public ChatController(final UserAuthService auth, final ChatService chatService) {
+        this.auth = auth;
         this.chatService = chatService;
     }
 
@@ -64,12 +75,24 @@ public class ChatController {
                                     """)
                     })})})
     @PostMapping(value = "/chat", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<String> chat(@RequestBody final ChatApiRequest request) {
+    public ResponseEntity<String> chat(
+            @RequestBody final ChatApiRequest request,
+            @RequestHeader(value = UserAuthService.HEADER, required = false) final String key) {
         if (request == null || request.userId() == null || request.userId().isBlank()) {
             return Shared.raiseError(CHAT_ERROR, "Incorrect or missing user id.", LOGGER);
         }
         if (request.message() == null || request.message().isBlank()) {
             return Shared.raiseError(CHAT_ERROR, "Incorrect or missing message.", LOGGER);
+        }
+
+        boolean keyless = key == null || key.isBlank();
+        if (request.calendarMode()) {
+            if (keyless) {
+                return updateRequired();
+            }
+            auth.require(request.userId(), key);
+        } else if (!auth.allowsLegacy(request.userId(), key)) {
+            return updateRequired();
         }
 
         try {
@@ -89,13 +112,17 @@ public class ChatController {
             @ApiResponse(responseCode = "400", description = "Invalid request or no pending action", content = {
                     @Content(mediaType = "application/json")})})
     @PostMapping(value = "/chat/confirm", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<String> confirm(@RequestBody final ConfirmRequest request) {
+    public ResponseEntity<String> confirm(
+            @RequestBody final ConfirmRequest request,
+            @RequestHeader(value = UserAuthService.HEADER, required = false) final String key) {
         if (request == null || request.userId() == null || request.userId().isBlank()) {
             return Shared.raiseError(CONFIRM_ERROR, "Incorrect or missing user id.", LOGGER);
         }
         if (request.conversationId() == null || request.conversationId().isBlank()) {
             return Shared.raiseError(CONFIRM_ERROR, "Incorrect or missing conversation id.", LOGGER);
         }
+
+        auth.require(request.userId(), key);
 
         try {
             ChatApiResponse response = chatService.confirm(request);
@@ -105,5 +132,12 @@ public class ChatController {
         } catch (Exception e) {
             return Shared.raiseError(CONFIRM_ERROR, e.getClass().getSimpleName() + ": " + e.getMessage(), LOGGER);
         }
+    }
+
+    // Apps installed before the client key only show the chat reply, so say it there.
+    private static ResponseEntity<String> updateRequired() {
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
+                .body(new ChatApiResponse(null, ConversationStatus.COMPLETED, UPDATE_REQUIRED, List.of())
+                        .toJsonString());
     }
 }

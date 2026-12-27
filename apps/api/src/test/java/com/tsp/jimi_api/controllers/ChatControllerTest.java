@@ -4,6 +4,7 @@ import com.tsp.jimi_api.enums.ConversationStatus;
 import com.tsp.jimi_api.records.ChatApiRequest;
 import com.tsp.jimi_api.records.ChatApiResponse;
 import com.tsp.jimi_api.services.ChatService;
+import com.tsp.jimi_api.services.auth.UserAuthService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,8 +35,12 @@ class ChatControllerTest {
     @MockitoBean
     private ChatService chatService;
 
+    @MockitoBean
+    private UserAuthService auth;
+
     @Test
     void chatWithoutCalendarModeDefaultsToFalse() throws Exception {
+        when(auth.allowsLegacy("u1", null)).thenReturn(true);
         when(chatService.handle(any())).thenReturn(
                 new ChatApiResponse("c1", ConversationStatus.COMPLETED, "ok", List.of()));
 
@@ -56,6 +61,7 @@ class ChatControllerTest {
                 new ChatApiResponse("c1", ConversationStatus.COMPLETED, "ok", List.of()));
 
         mockMvc.perform(post("/chat")
+                        .header(UserAuthService.HEADER, "k".repeat(64))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"userId\":\"u1\",\"message\":\"hello\",\"calendarMode\":true}"))
                 .andExpect(status().isOk());

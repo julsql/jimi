@@ -9,7 +9,8 @@ l'événement structuré, et l'API agit sur l'agenda — ou demande ce qui manqu
 JIMI agit sur l'agenda **réel** de l'utilisateur (Google, Microsoft, CalDAV :
 iCloud, Fastmail, Nextcloud…). Le LLM n'exécute jamais une action destructive :
 une modification ou une suppression attend une confirmation explicite, puis
-s'applique sans repasser par le LLM.
+s'applique sans repasser par le LLM. Une création est écrite immédiatement, sans
+confirmation.
 
 - Web : [jimi.julsql.fr](https://jimi.julsql.fr)
 - Android : [Play Store](https://play.google.com/store/apps/details?id=fr.tsp.jimithechatbot)
@@ -24,14 +25,13 @@ s'applique sans repasser par le LLM.
 <p align="center">
   <img src="docs/screenshots/iphone-chat.png" alt="Discussion sur iPhone : ajout d'une réunion" width="30%">
   <img src="docs/screenshots/android-chat.png" alt="Discussion sur Android : ajout d'une réunion" width="30%">
-  <img src="docs/screenshots/iphone-schedule.png" alt="Planning du jour sur iPhone" width="30%">
 </p>
 
 ## Organisation
 
 | Chemin      | Contenu                                                                   |
 | ----------- | ------------------------------------------------------------------------- |
-| `apps/api/` | API Spring Boot 3 / Java 25 — LLM, fournisseurs d'agenda, MariaDB         |
+| `apps/api/` | API Spring Boot 4 / Java 25 — LLM, fournisseurs d'agenda, MariaDB         |
 | `apps/app/` | Client Expo / React Native — une base de code pour iOS, Android et le web |
 | `docs/`     | Ressources partagées                                                      |
 
@@ -41,7 +41,7 @@ fournisseurs d'agenda et procédure de release Android.
 ## Pourquoi un monorepo
 
 Le client et l'API partagent un contrat (`POST /chat`, `/chat/confirm`,
-`/agenda`, `/connect/*`) qui évolue en même temps des deux côtés — le passage
+`/connections`, `/connect/*`) qui évolue en même temps des deux côtés — le passage
 aux agendas réels a touché les deux dépôts à chaque étape. Un seul dépôt permet
 une PR par changement de contrat, une CI et une politique de sécurité communes.
 

@@ -3,6 +3,9 @@ package com.tsp.jimi_api.controllers;
 import com.tsp.jimi_api.entities.Agenda;
 import com.tsp.jimi_api.records.AgendaEventDto;
 import com.tsp.jimi_api.services.calendar.local.LocalDbCalendarProvider;
+import com.tsp.jimi_api.services.auth.UserAuthService;
+import org.springframework.web.bind.annotation.RequestHeader;
+import com.tsp.jimi_api.services.auth.UnauthorizedException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -32,7 +35,10 @@ public class AgendaController {
 
     private final LocalDbCalendarProvider localProvider;
 
-    public AgendaController(final LocalDbCalendarProvider localProvider) {
+    private final UserAuthService auth;
+
+    public AgendaController(final UserAuthService auth, final LocalDbCalendarProvider localProvider) {
+        this.auth = auth;
         this.localProvider = localProvider;
     }
 
@@ -41,7 +47,12 @@ public class AgendaController {
             @ApiResponse(responseCode = "200", description = "Events for the given user", content = {
                     @Content(mediaType = "application/json", schema = @Schema(implementation = AgendaEventDto.class))})})
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<List<AgendaEventDto>> list(@RequestParam("userId") final String userId) {
+    public ResponseEntity<List<AgendaEventDto>> list(
+            @RequestParam("userId") final String userId,
+            @RequestHeader(value = UserAuthService.HEADER, required = false) final String key) {
+        if (!auth.allowsLegacy(userId, key)) {
+            throw new UnauthorizedException();
+        }
         List<AgendaEventDto> sorted = localProvider.listRaw(userId).stream()
                 .sorted(Comparator
                         .comparing(Agenda::getDate, Comparator.nullsLast(Date::compareTo))

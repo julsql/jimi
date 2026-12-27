@@ -1,6 +1,8 @@
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { ApiConstants } from './constants';
+import { authHeaders } from './authHeaders';
+import { pendingFromUrl } from './connectResult';
 
 // Manages linking the user's real calendar and checking connection status.
 // No calendar content is fetched here — JIMI reads/writes the calendar live on
@@ -62,7 +64,10 @@ export async function fetchEnabledProviders(): Promise<CalendarProvider[]> {
 
 export async function fetchConnectedProviders(userId: string): Promise<string[]> {
   const url = `${ApiConstants.baseUrl}${ApiConstants.connections}?userId=${encodeURIComponent(userId)}`;
-  const res = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' } });
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json', ...(await authHeaders()) },
+  });
   if (!res.ok) return [];
   const json = (await res.json()) as unknown;
   const providers = (json as { providers?: unknown })?.providers;
@@ -75,22 +80,72 @@ export async function isCalendarConnected(userId: string): Promise<boolean> {
   return (await fetchConnectedProviders(userId)).length > 0;
 }
 
+// The consent screen is opened by a browser, which cannot send the auth header:
+// trade it for a short-lived ticket first. Fetched ahead of the tap, as web
+// browsers block a popup opened after a network round-trip.
+export async function fetchConnectTicket(userId: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${ApiConstants.baseUrl}${ApiConstants.connectTicket}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+      body: JSON.stringify({ userId }),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { ticket?: unknown };
+    return typeof json.ticket === 'string' ? json.ticket : null;
+  } catch {
+    return null;
+  }
+}
+
+// The authorization code is single use, and both the auth session and the
+// /connected screen may receive it: confirm each one only once.
+const completions = new Map<string, Promise<boolean>>();
+
+// Proves to the server that this install is the one that started the flow.
+export function completeConnect(userId: string, pending: string): Promise<boolean> {
+  let completion = completions.get(pending);
+  if (!completion) {
+    completion = postCompletion(userId, pending);
+    completions.set(pending, completion);
+  }
+  return completion;
+}
+
+async function postCompletion(userId: string, pending: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${ApiConstants.baseUrl}${ApiConstants.connectComplete}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+      body: JSON.stringify({ userId, pending }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 // Opens the provider's consent screen in a secure auth session, then verifies
 // the link by polling /connections. Returns true once the calendar is
 // connected. Shared by Google and Microsoft — only the path differs.
 export async function connectOAuth(
   userId: string,
   provider: OAuthProvider,
+  prefetchedTicket: string | null = null,
 ): Promise<boolean> {
+  const ticket = prefetchedTicket ?? (await fetchConnectTicket(userId));
+  if (!ticket) return false;
   const returnUrl = buildReturnUrl();
   const authUrl =
-    `${ApiConstants.baseUrl}${ApiConstants.connect(provider)}?userId=${encodeURIComponent(userId)}` +
+    `${ApiConstants.baseUrl}${ApiConstants.connect(provider)}?ticket=${encodeURIComponent(ticket)}` +
     `&returnUrl=${encodeURIComponent(returnUrl)}`;
   try {
-    await WebBrowser.openAuthSessionAsync(authUrl, returnUrl);
+    const result = await WebBrowser.openAuthSessionAsync(authUrl, returnUrl);
+    const pending = result.type === 'success' ? pendingFromUrl(result.url) : null;
+    if (pending) return completeConnect(userId, pending);
   } catch {
-    // Session may be dismissed without a clean return (esp. on web) — the
-    // poll below is the source of truth either way.
+    // Session may be dismissed without a clean return (esp. on web, where the
+    // /connected page confirms by itself) — the poll below is the source of truth.
   }
   return pollConnected(userId);
 }
@@ -106,7 +161,11 @@ export async function connectCalDav(
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(await authHeaders()),
+      },
       body: JSON.stringify({ userId, ...credentials }),
     });
     if (res.ok) {
@@ -124,7 +183,8 @@ export async function connectCalDav(
 export async function disconnect(userId: string, provider: CalendarProvider): Promise<void> {
   const url =
     `${ApiConstants.baseUrl}${ApiConstants.connect(provider)}?userId=${encodeURIComponent(userId)}`;
-  await fetch(url, { method: 'DELETE' });
+  const res = await fetch(url, { method: 'DELETE', headers: await authHeaders() });
+  if (!res.ok) throw new Error(`Request failed with ${res.status}`);
 }
 
 async function pollConnected(userId: string, attempts = 5): Promise<boolean> {

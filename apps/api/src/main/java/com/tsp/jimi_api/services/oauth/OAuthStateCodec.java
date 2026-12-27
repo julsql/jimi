@@ -60,12 +60,62 @@ public class OAuthStateCodec {
 
     public StatePayload verify(final String state) {
         JSONObject payload = new JSONObject(cipher.decrypt(state));
+        if (payload.has("p")) {
+            throw new IllegalStateException("Not an OAuth state.");
+        }
         long ts = payload.getLong("ts");
         if (Instant.now().getEpochSecond() - ts > MAX_AGE_SECONDS) {
             throw new IllegalStateException("OAuth state expired; please retry the connection.");
         }
         String returnUrl = payload.has("ru") ? payload.optString("ru", null) : null;
         return new StatePayload(payload.getString("uid"), payload.getString("cv"), returnUrl);
+    }
+
+    /**
+     * Short-lived proof that the holder authenticated as {@code userId}. The OAuth
+     * start URL is opened by a browser, which cannot send the client key header.
+     */
+    public String issueConnectTicket(final String userId) {
+        return cipher.encrypt(new JSONObject()
+                .put("p", "connect")
+                .put("uid", userId)
+                .put("ts", Instant.now().getEpochSecond())
+                .toString());
+    }
+
+    /** Returns the userId of a valid ticket, throws otherwise. */
+    public String verifyConnectTicket(final String ticket) {
+        JSONObject payload = new JSONObject(cipher.decrypt(ticket));
+        if (!"connect".equals(payload.optString("p"))
+                || Instant.now().getEpochSecond() - payload.getLong("ts") > MAX_AGE_SECONDS) {
+            throw new IllegalStateException("Invalid or expired connect ticket.");
+        }
+        return payload.getString("uid");
+    }
+
+    /** An authorization awaiting the confirmation of the install that started it. */
+    public record PendingLink(String provider, String userId, String code, String codeVerifier) {
+    }
+
+    public String issuePending(final PendingLink link) {
+        return cipher.encrypt(new JSONObject()
+                .put("p", "link")
+                .put("pr", link.provider())
+                .put("uid", link.userId())
+                .put("code", link.code())
+                .put("cv", link.codeVerifier())
+                .put("ts", Instant.now().getEpochSecond())
+                .toString());
+    }
+
+    public PendingLink verifyPending(final String pending) {
+        JSONObject payload = new JSONObject(cipher.decrypt(pending));
+        if (!"link".equals(payload.optString("p"))
+                || Instant.now().getEpochSecond() - payload.getLong("ts") > MAX_AGE_SECONDS) {
+            throw new IllegalStateException("Invalid or expired pending connection.");
+        }
+        return new PendingLink(payload.getString("pr"), payload.getString("uid"),
+                payload.getString("code"), payload.getString("cv"));
     }
 
     private String randomUrlSafe() {

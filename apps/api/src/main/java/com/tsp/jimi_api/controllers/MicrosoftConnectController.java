@@ -5,6 +5,9 @@ import com.tsp.jimi_api.services.CalendarAccountService;
 import com.tsp.jimi_api.services.CalendarProviderAvailability;
 import com.tsp.jimi_api.services.calendar.microsoft.MicrosoftTokenStore;
 import com.tsp.jimi_api.services.oauth.MicrosoftOAuthService;
+import com.tsp.jimi_api.services.auth.UserAuthService;
+import org.springframework.web.bind.annotation.RequestHeader;
+import com.tsp.jimi_api.services.oauth.OAuthStateCodec;
 import io.swagger.v3.oas.annotations.Operation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,9 +36,15 @@ public class MicrosoftConnectController {
     private final CalendarAccountService accounts;
     private final CalendarProviderAvailability availability;
 
-    public MicrosoftConnectController(final MicrosoftOAuthService microsoftOAuth,
+    private final UserAuthService auth;
+    private final OAuthStateCodec stateCodec;
+
+    public MicrosoftConnectController(final UserAuthService auth, final OAuthStateCodec stateCodec,
+                                      final MicrosoftOAuthService microsoftOAuth,
                                       final CalendarAccountService accounts,
                                       final CalendarProviderAvailability availability) {
+        this.auth = auth;
+        this.stateCodec = stateCodec;
         this.microsoftOAuth = microsoftOAuth;
         this.accounts = accounts;
         this.availability = availability;
@@ -44,10 +53,14 @@ public class MicrosoftConnectController {
     @Operation(summary = "Start linking the user's Microsoft/Outlook calendar (redirects to Microsoft consent).")
     @GetMapping("/connect/microsoft")
     public ResponseEntity<?> connect(
-            @RequestParam("userId") final String userId,
+            @RequestParam(value = "ticket", required = false) final String ticket,
             @RequestParam(value = "returnUrl", required = false) final String returnUrl) {
-        if (userId == null || userId.isBlank()) {
-            return Shared.raiseError("Connect failed.", "Incorrect or missing user id.", LOGGER);
+        String userId;
+        try {
+            userId = stateCodec.verifyConnectTicket(ticket);
+        } catch (Exception e) {
+            return Shared.raiseError("Connect failed.",
+                    "Invalid or expired link. Update JIMI and try again.", LOGGER);
         }
         if (!availability.microsoftAvailable()) {
             return Shared.raiseError("Connect failed.",
@@ -59,7 +72,7 @@ public class MicrosoftConnectController {
                 .build();
     }
 
-    @Operation(summary = "OAuth callback for Microsoft; links the account and returns to the app.")
+    @Operation(summary = "OAuth callback for Microsoft; returns to the app, which confirms the link.")
     @GetMapping("/oauth/microsoft/callback")
     public ResponseEntity<?> callback(
             @RequestParam(value = "code", required = false) final String code,
@@ -81,10 +94,13 @@ public class MicrosoftConnectController {
 
     @Operation(summary = "Disconnect (unlink) the user's Microsoft calendar.")
     @DeleteMapping(value = "/connect/microsoft", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> disconnect(@RequestParam("userId") final String userId) {
+    public ResponseEntity<?> disconnect(
+            @RequestParam("userId") final String userId,
+            @RequestHeader(value = UserAuthService.HEADER, required = false) final String key) {
         if (userId == null || userId.isBlank()) {
             return Shared.raiseError("Disconnect failed.", "Incorrect or missing user id.", LOGGER);
         }
+        auth.require(userId, key);
         accounts.unlink(userId, MicrosoftTokenStore.MICROSOFT);
         return ResponseEntity.ok(Map.of("disconnected", true));
     }

@@ -52,12 +52,17 @@ public class MicrosoftOAuthService {
                 .toUriString();
     }
 
+    /** Nothing is linked here, see {@link GoogleOAuthService#handleCallback}. */
     public String handleCallback(final String code, final String state) {
         OAuthStateCodec.StatePayload payload = stateCodec.verify(state);
-        TokenResponse tokens = tokenClient.exchangeCode(code, payload.codeVerifier());
-        accounts.link(payload.userId(), MicrosoftTokenStore.MICROSOFT,
-                toGeneric(tokens), null);
-        return returnPolicy.resolve(payload.returnUrl(), props.getAppReturnUrl(), "connected");
+        String pending = stateCodec.issuePending(new OAuthStateCodec.PendingLink(
+                MicrosoftTokenStore.MICROSOFT, payload.userId(), code, payload.codeVerifier()));
+        return returnPolicy.resolvePending(payload.returnUrl(), props.getAppReturnUrl(), pending);
+    }
+
+    public void completeLink(final OAuthStateCodec.PendingLink link) {
+        TokenResponse tokens = tokenClient.exchangeCode(link.code(), link.codeVerifier());
+        accounts.link(link.userId(), MicrosoftTokenStore.MICROSOFT, toGeneric(tokens), null);
     }
 
     public String appReturn(final String status) {

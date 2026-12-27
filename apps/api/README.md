@@ -1,12 +1,12 @@
 # JIMI API
 
-A Spring Boot 3 backend for the JIMI calendar assistant. The user
+A Spring Boot 4 backend for the JIMI calendar assistant. The user
 sends a natural-language message ("Plan a meeting tomorrow at 2pm");
-the API asks an LLM to extract structured event data and CRUDs it on
-a MariaDB `agenda` table. When the LLM doesn't have enough info, the
-API parks a draft conversation server-side and asks the frontend for
-the missing fields — multi-turn extraction without any client-side
-state machine.
+the API asks an LLM to extract structured event data and acts on the
+user's connected calendar (Google, Microsoft, CalDAV), or on a local
+MariaDB `agenda` table for older apps. When the LLM doesn't have enough
+info, the API parks a draft conversation server-side and asks for the
+missing fields.
 
 The iOS/Android/web client lives next door in
 [`apps/app`](../app) — see the [monorepo README](../../README.md).
@@ -52,68 +52,37 @@ The iOS/Android/web client lives next door in
    and returns `status: AWAITING_INFO` with the `conversationId` and
    the list of `missingFields`. The frontend echoes the
    `conversationId` with the user's next message.
-4. **If complete** — `AgendaService` applies the action (insert,
-   update, delete, or fetch) and returns `status: COMPLETED`.
-5. **Schedule queries** — bypass the LLM entirely:
-   `GET /agenda?userId=...` reads straight from MariaDB.
+4. **If complete** — a creation is written immediately. In calendar
+   mode (`calendarMode: true`), an edit or deletion returns
+   `AWAITING_CONFIRMATION` and is applied only by `POST /chat/confirm`.
 
-The extraction prompt is written to **never hallucinate**: when the
-agenda is empty or info is missing, the LLM asks rather than
-inventing. See [`global/Prompts.java`](src/main/java/com/tsp/jimi_api/global/Prompts.java).
+The extraction prompt is written to **never hallucinate**: when info is
+missing, the LLM asks rather than inventing. See
+[`global/Prompts.java`](src/main/java/com/tsp/jimi_api/global/Prompts.java).
 
 ## Stack
 
-- **Spring Boot 3** + **Java 25** (built with Maven)
+- **Spring Boot 4** + **Java 25** (built with Maven)
 - **MariaDB 12.3 LTS** (via Hibernate / Spring Data JPA, `ddl-auto=update`)
 - **Mistral AI** by default — any OpenAI-compatible
   `/chat/completions` endpoint works (Groq, Ollama, OpenRouter…)
-- **springdoc-openapi 2.1** for the live OpenAPI / Swagger UI
-- Docker Compose for the runtime stack
+- **springdoc-openapi 3.2** for the live OpenAPI / Swagger UI
+- Docker Compose for the local database
 
 ## Quickstart
-
-### Full stack (API + DB) with Docker
 
 ```bash
 git clone git@github.com:julsql/jimi.git
 cd jimi/apps/api
 
 cp .env.example .env
-# edit .env — at minimum set MISTRAL_API_KEY=...
+# set MISTRAL_API_KEY and DB_PASSWORD=jimi
 
-docker compose up -d --build
+docker compose -f docker-compose.db.yml up -d   # MariaDB only
+./run.sh                                        # loads .env, mvnw spring-boot:run
 ```
 
-Open Swagger UI at <http://localhost:8102/swagger-ui.html>.
-
-What runs:
-
-| Service | Image                | Host port             | Notes                                  |
-|---------|----------------------|-----------------------|----------------------------------------|
-| `api`   | built locally        | `127.0.0.1:8102→8080` | Spring Boot backend                    |
-| `db`    | `mariadb:12.3`       | (internal only)       | data persisted in volume `jimi-db-data` |
-
-Wipe and restart from scratch: `docker compose down -v`.
-
-### DB-only (run the JAR on your host)
-
-If you'd rather run the backend with `./run.sh` and only need
-MariaDB in a container:
-
-```bash
-docker compose -f docker-compose.db.yml up -d
-./run.sh
-```
-
-(Add `DB_URL=jdbc:mariadb://localhost:3306/JIMI?useSSL=false&serverTimezone=Europe/Paris`
-to `.env` first.)
-
-### No Docker at all
-
-```bash
-./mvnw clean install
-./run.sh                  # auto-loads .env then mvnw spring-boot:run
-```
+Open Swagger UI at <http://localhost:8080/swagger-ui.html>.
 
 ## Configuration
 
@@ -127,11 +96,24 @@ credentials.**
 | `LLM_API_KEY`        | Fallback if `MISTRAL_API_KEY` unset  | _(empty)_                                              |
 | `LLM_URL`            | Chat-completions endpoint            | `https://api.mistral.ai/v1/chat/completions`           |
 | `MISTRAL_MODEL`      | Model name (`LLM_MODEL` also works)  | `ministral-14b-latest`                                 |
-| `DB_URL`             | JDBC URL                             | _(prod URL — override locally)_                        |
-| `DB_USERNAME`        | DB user                              | `julsql`                                               |
+| `DB_URL`             | JDBC URL                             | `jdbc:mariadb://localhost:3306/JIMI…`                  |
+| `DB_USERNAME`        | DB user                              | `jimi`                                                 |
 | `DB_PASSWORD`        | DB password                          | _(empty — set it)_                                     |
-| `API_PORT`           | Host port for the api container      | `8102`                                                 |
+| `CORS_ALLOWED_ORIGINS` | Browser origins allowed (comma-separated) | `https://jimi.julsql.fr`                         |
+| `TOKEN_ENCRYPTION_KEY` | Encrypts calendar tokens           | _(empty — connections disabled)_                       |
 | `SPRING_PROFILES_ACTIVE` | Spring profile                   | `prod`                                                 |
+
+OAuth, provider toggles and retention variables are listed in
+[`.env.example`](.env.example).
+
+## Authentication
+
+Each install sends a random secret in the `X-Jimi-Key` header on every
+user-scoped request; only its SHA-256 is stored. The first key seen for a
+`userId` claims it (linked calendars and conversation memory are dropped at
+that point, so an existing user reconnects once). A wrong key gets `401`.
+Without a key, only the legacy local agenda of unclaimed users without a
+connected calendar is reachable.
 
 ## API contract
 
@@ -170,13 +152,13 @@ next message. The server merges the new info into the stored draft.
 {
   "conversationId": null,
   "status": "COMPLETED",
-  "message": "Done! Meeting added on 2026-04-29 from 14:00 to 15:00.",
-  "missingFields": []
+  "message": "Done! Meeting added tomorrow from 14:00 to 15:00.",
+  "missingFields": [],
+  "eventUrl": "https://…"
 }
 ```
 
-`COMPLETED` means the action was applied (or the message was
-off-topic). The frontend can drop any cached `conversationId`.
+Other statuses: `AWAITING_CONFIRMATION`, `NEEDS_CONNECTION`.
 
 **Response — error (HTTP 400)**
 
@@ -184,24 +166,20 @@ off-topic). The frontend can drop any cached `conversationId`.
 { "error": "Chat request failed.", "reason": "Incorrect or missing user id." }
 ```
 
-### `GET /agenda?userId=<id>` — read-only event list (no LLM)
+### Other endpoints
 
-Returns all events for a user, sorted by date then start time.
-This is what the frontend's schedule page uses — by design the LLM
-is **never** in the loop, so no hallucinated events.
-
-```json
-[
-  {
-    "id": 1,
-    "date": "2026-04-29",
-    "beginTime": "14:00:00",
-    "endTime": "15:00:00",
-    "type": "PRO",
-    "title": "Meeting"
-  }
-]
-```
+| Endpoint | Purpose |
+|----------|---------|
+| `POST /chat/confirm` | Apply or discard a proposed edit/delete |
+| `POST /connect/ticket` | Short-lived ticket for the OAuth start URL |
+| `GET /connect/{google,microsoft}?ticket=` | OAuth consent redirect |
+| `POST /connect/complete` | Confirm the OAuth authorization returned by the callback |
+| `POST /connect/caldav` | Link a CalDAV calendar (public https URL only) |
+| `DELETE /connect/{provider}?userId=` | Disconnect |
+| `GET /connections?userId=` | Linked providers |
+| `DELETE /user?userId=` | Delete all the user's data |
+| `GET /agenda?userId=` | Legacy local agenda (older apps) |
+| `GET /config`, `GET /privacy/retention` | Public runtime config |
 
 ### `GET /` — health-check
 
@@ -209,8 +187,8 @@ Returns the JIMI logo as PNG (used by uptime checks).
 
 ### Swagger / OpenAPI
 
-- UI: <http://localhost:8102/swagger-ui.html>
-- JSON: <http://localhost:8102/v3/api-docs>
+- UI: <http://localhost:8080/swagger-ui.html>
+- JSON: <http://localhost:8080/v3/api-docs>
 - Production: <https://jimi-api.julsql.fr/swagger-ui/index.html>
 
 ## Architecture
@@ -238,7 +216,7 @@ Key files:
 
 ## Database
 
-Two tables, defined in
+Tables, defined in
 [`src/main/resources/create.sql`](src/main/resources/create.sql)
 and auto-applied by Hibernate (`ddl-auto=update`):
 
