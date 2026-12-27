@@ -109,7 +109,7 @@ public class ChatService {
 
         return switch (category) {
             case CREATE -> handleCreate(provider, extraction, history, existing, request, rawJson);
-            case GET -> handleGet(provider, extraction, request.userId(), existing, zone);
+            case GET -> handleGet(provider, extraction, request, existing, zone);
             case EDIT, DELETE -> calendarMode
                     ? handleDestructiveWithConfirmation(provider, extraction, history, existing, request.userId())
                     : handleDestructiveDirect(provider, extraction, request, existing);
@@ -178,15 +178,15 @@ public class ChatService {
 
     private ChatApiResponse handleGet(final CalendarProvider provider,
                                       final EventExtraction extraction,
-                                      final String userId,
+                                      final ChatApiRequest request,
                                       final Conversation existing,
                                       final ZoneId zone) {
         conversationService.complete(existing);
-        List<CalendarEvent> events = calendarService.upcomingEvents(provider, userId);
+        List<CalendarEvent> events = calendarService.upcomingEvents(provider, request.userId());
         if (events.isEmpty()) {
             return completed(Messages.get(extraction.getLanguage(), Messages.Key.NO_EVENTS), null);
         }
-        return completed(summarise(events, extraction.getResponse(), zone), null);
+        return completed(summarise(events, request.message(), extraction.getResponse(), zone), null);
     }
 
     /**
@@ -280,7 +280,8 @@ public class ChatService {
      * Second LLM pass for GET: hand it the events plus the question and ask for a
      * friendly answer (in the user's language) built only from those events.
      */
-    private String summarise(final List<CalendarEvent> events, final String userQuestion, final ZoneId zone) {
+    private String summarise(final List<CalendarEvent> events, final String userQuestion,
+                             final String fallback, final ZoneId zone) {
         StringBuilder block = new StringBuilder("My calendar events are:");
         for (CalendarEvent e : events) {
             block.append("\n- ").append(e.describe());
@@ -291,9 +292,9 @@ public class ChatService {
 
         String rawJson = llmClient.complete(Prompts.agendaSummary(zone), followUp);
         try {
-            return new JSONObject(rawJson).optString("answer", userQuestion);
+            return new JSONObject(rawJson).optString("answer", fallback);
         } catch (Exception e) {
-            return Optional.ofNullable(rawJson).orElse(userQuestion);
+            return Optional.ofNullable(rawJson).orElse(fallback);
         }
     }
 
