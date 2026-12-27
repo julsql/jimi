@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.2.1](https://github.com/julsql/jimi/compare/app-v3.2.0...app-v3.2.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* edit Google/Outlook events and keep mobile inputs visible ([#19](https://github.com/julsql/jimi/issues/19)) ([068cb7f](https://github.com/julsql/jimi/commit/068cb7f5507b6ab1c70dd24e4782d16af4782453))
+* secure user data and repair the web app ([#17](https://github.com/julsql/jimi/issues/17)) ([2904568](https://github.com/julsql/jimi/commit/2904568fc937baf76bb4496f7539cbad9712fe59))
+
 ## [3.2.0](https://github.com/julsql/jimi/compare/app-v3.1.0...app-v3.2.0) (2026-12-23)
 
 
