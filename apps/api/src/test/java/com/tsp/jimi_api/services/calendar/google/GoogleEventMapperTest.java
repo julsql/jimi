@@ -80,4 +80,15 @@ class GoogleEventMapperTest {
 
         assertThat(GoogleEventMapper.toCalendarEvent(g).allDay()).isTrue();
     }
+
+    @Test
+    void aPatchClearsTheOtherFormOfATimePoint() {
+        EventDraft allDay = new EventDraft(null, "2026-06-20", "2026-06-21", true, null, null,
+                List.of(), null, null, null, null);
+
+        JSONObject start = GoogleEventMapper.toGooglePatch(allDay, "UTC").getJSONObject("start");
+
+        assertThat(start.getString("date")).isEqualTo("2026-06-20");
+        assertThat(start.get("dateTime")).isEqualTo(JSONObject.NULL);
+    }
 }

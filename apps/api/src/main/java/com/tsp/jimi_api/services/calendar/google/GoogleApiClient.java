@@ -53,6 +53,11 @@ public class GoogleApiClient {
         return new JSONObject(exchange(userId, HttpMethod.GET, url, null));
     }
 
+    public JSONObject getEvent(final String userId, final String eventId) {
+        return new JSONObject(exchange(userId, HttpMethod.GET,
+                base + "/calendars/primary/events/" + eventId, null));
+    }
+
     public JSONObject insertEvent(final String userId, final JSONObject event) {
         return new JSONObject(exchange(userId, HttpMethod.POST,
                 base + "/calendars/primary/events", event.toString()));

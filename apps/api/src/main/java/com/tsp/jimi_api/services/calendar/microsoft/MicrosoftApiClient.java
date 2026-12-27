@@ -50,6 +50,10 @@ public class MicrosoftApiClient {
         return new JSONObject(exchange(userId, HttpMethod.GET, url, null));
     }
 
+    public JSONObject getEvent(final String userId, final String eventId) {
+        return new JSONObject(exchange(userId, HttpMethod.GET, base + "/events/" + eventId, null));
+    }
+
     public JSONObject insertEvent(final String userId, final JSONObject event) {
         return new JSONObject(exchange(userId, HttpMethod.POST, base + "/events", event.toString()));
     }

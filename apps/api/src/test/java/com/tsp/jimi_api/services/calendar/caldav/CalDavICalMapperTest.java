@@ -125,4 +125,36 @@ class CalDavICalMapperTest {
         assertThat(e.location()).isEqualTo("Old place");
         assertThat(e.attendees()).containsExactly("x@x.com");
     }
+
+    private static EventDraft change(final String title, final Integer reminder) {
+        return new EventDraft(title, null, null, null, null, null, List.of(), null, null,
+                reminder, null);
+    }
+
+    private static String withReminder() {
+        return CalDavICalMapper.toICalendar(new EventDraft("Gym", "2026-06-20T09:00",
+                "2026-06-20T10:00", false, null, null, List.of(), null, null, 30, null), "uid-3");
+    }
+
+    @Test
+    void writesTheReminderAsAnAlarm() {
+        assertThat(withReminder()).contains(
+                "BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Reminder\r\nTRIGGER:-PT30M\r\nEND:VALARM");
+    }
+
+    @Test
+    void anEditReplacesTheReminder_andKeepsTheEventDescriptionApart() {
+        String updated = CalDavICalMapper.applyChanges(withReminder(), change(null, 10));
+
+        assertThat(updated).contains("TRIGGER:-PT10M").doesNotContain("-PT30M");
+        assertThat(CalDavICalMapper.toCalendarEvent(updated).description()).isNull();
+    }
+
+    @Test
+    void anEditOfSomethingElseKeepsTheReminder() {
+        String updated = CalDavICalMapper.applyChanges(withReminder(), change("Swim", null));
+
+        assertThat(updated).contains("SUMMARY:Swim").containsOnlyOnce("BEGIN:VALARM")
+                .contains("TRIGGER:-PT30M");
+    }
 }

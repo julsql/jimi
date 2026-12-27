@@ -1,6 +1,7 @@
 package com.tsp.jimi_api.services.calendar.microsoft;
 
 import com.tsp.jimi_api.configurations.MicrosoftOAuthProperties;
+import com.tsp.jimi_api.global.TimeZones;
 import com.tsp.jimi_api.records.CalendarEvent;
 import com.tsp.jimi_api.records.EventDraft;
 import com.tsp.jimi_api.services.CalendarAccountService;
@@ -60,6 +61,17 @@ public class MicrosoftCalendarProvider implements CalendarProvider {
     }
 
     @Override
+    public boolean supportsRecurrence(final String userId, final CalendarEvent target,
+                                      final EventDraft draft) {
+        if (!MicrosoftRecurrence.isSupported(draft.recurrence())) {
+            return false;
+        }
+        // calendarView lists occurrences; only the series master holds the rule.
+        return target == null
+                || !api.getEvent(userId, target.id()).optString("type").matches("occurrence|exception");
+    }
+
+    @Override
     public CalendarEvent create(final String userId, final EventDraft draft) {
         JSONObject created = api.insertEvent(userId,
                 MicrosoftEventMapper.toGraphEvent(EventTimes.withDefaultEnd(draft), defaultTimezone));
@@ -68,8 +80,16 @@ public class MicrosoftCalendarProvider implements CalendarProvider {
 
     @Override
     public CalendarEvent update(final String userId, final String eventId, final EventDraft changes) {
-        JSONObject patched = api.patchEvent(userId, eventId,
-                MicrosoftEventMapper.toGraphEvent(changes, defaultTimezone));
+        JSONObject patch = MicrosoftEventMapper.toGraphEvent(changes, defaultTimezone);
+        if (changes.recurrence() != null && changes.start() == null) {
+            // Graph anchors a recurrence on a start date: keep the event's own.
+            String timezone = changes.timezone() != null ? changes.timezone() : defaultTimezone;
+            CalendarEvent current = MicrosoftEventMapper.toCalendarEvent(
+                    api.getEvent(userId, eventId), TimeZones.orDefault(timezone));
+            MicrosoftRecurrence.toGraph(changes.recurrence(), TimeZones.date(current.start()), timezone)
+                    .ifPresent(recurrence -> patch.put("recurrence", recurrence));
+        }
+        JSONObject patched = api.patchEvent(userId, eventId, patch);
         return MicrosoftEventMapper.toCalendarEvent(patched);
     }
 

@@ -61,6 +61,13 @@ public class GoogleCalendarProvider implements CalendarProvider {
         return events;
     }
 
+    /** A single occurrence of a series cannot carry a recurrence rule of its own. */
+    @Override
+    public boolean supportsRecurrence(final String userId, final CalendarEvent target,
+                                      final EventDraft draft) {
+        return target == null || !api.getEvent(userId, target.id()).has("recurringEventId");
+    }
+
     @Override
     public CalendarEvent create(final String userId, final EventDraft draft) {
         JSONObject created = api.insertEvent(userId,
@@ -71,7 +78,7 @@ public class GoogleCalendarProvider implements CalendarProvider {
     @Override
     public CalendarEvent update(final String userId, final String eventId, final EventDraft changes) {
         JSONObject patched = api.patchEvent(userId, eventId,
-                GoogleEventMapper.toGoogleEvent(changes, defaultTimezone));
+                GoogleEventMapper.toGooglePatch(changes, defaultTimezone));
         return GoogleEventMapper.toCalendarEvent(patched);
     }
 

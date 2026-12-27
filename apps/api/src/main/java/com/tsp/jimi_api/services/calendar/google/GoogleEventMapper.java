@@ -59,6 +59,26 @@ public final class GoogleEventMapper {
         return event;
     }
 
+    /**
+     * Body for events.patch: a patch merges nested objects, so the unused form of
+     * a time point is nulled for an event to switch between timed and all-day.
+     */
+    public static JSONObject toGooglePatch(final EventDraft changes, final String defaultTimezone) {
+        JSONObject patch = toGoogleEvent(changes, defaultTimezone);
+        for (String key : List.of("start", "end")) {
+            JSONObject point = patch.optJSONObject(key);
+            if (point == null) {
+                continue;
+            }
+            if (point.has("date")) {
+                point.put("dateTime", JSONObject.NULL).put("timeZone", JSONObject.NULL);
+            } else {
+                point.put("date", JSONObject.NULL);
+            }
+        }
+        return patch;
+    }
+
     /** Maps a Google event, converting its times to the user's {@code zone}. */
     public static CalendarEvent toCalendarEvent(final JSONObject event, final ZoneId zone) {
         CalendarEvent read = toCalendarEvent(event);

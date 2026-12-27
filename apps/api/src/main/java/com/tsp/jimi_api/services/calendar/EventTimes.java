@@ -42,14 +42,27 @@ public final class EventTimes {
                 : draft.withTimes(draft.start(), start.plusHours(1).format(LOCAL));
     }
 
+    private static EventDraft toAllDay(final CalendarEvent current, final EventDraft changes) {
+        LocalDate first = TimeZones.date(current.start());
+        if (first == null) {
+            return changes;
+        }
+        LocalDate last = TimeZones.date(current.end());
+        LocalDate end = last == null || !last.isAfter(first) ? first.plusDays(1) : last.plusDays(1);
+        return changes.withTimes(first.toString(), end.toString());
+    }
+
     /**
      * Completes an edit that moves an event: a new day without a time keeps the
      * current time, and a new start without an end keeps the current duration.
      */
     public static EventDraft reschedule(final CalendarEvent current, final EventDraft changes,
                                         final ZoneId userZone) {
-        if (current == null || changes.start() == null) {
+        if (current == null) {
             return changes;
+        }
+        if (changes.start() == null) {
+            return changes.isAllDay() && !current.allDay() ? toAllDay(current, changes) : changes;
         }
         ZoneId zone = changes.timezone() == null ? userZone : TimeZones.orDefault(changes.timezone());
         if (current.allDay()) {

@@ -229,4 +229,70 @@ class ChatServiceTest {
         assertThat(llm.lastHistory).last()
                 .extracting(m -> m.content()).isEqualTo("User question: Am I free on Saturday?");
     }
+
+    // ----- only what can be applied is announced -----------------------------
+
+    private ChatApiResponse editDentist(final String newValue) {
+        external.events = List.of(new CalendarEvent("evt-9", "Dentist", "2026-06-20T09:00",
+                "2026-06-20T10:00", false, null, List.of(), null, null, null));
+        llm.enqueue("""
+                { "category": "EDIT", "old_value": {"title": "Dentist"}, "new_value": %s }
+                """.formatted(newValue));
+        return send("Change my dentist appointment");
+    }
+
+    @Test
+    void unsupportedRecurrence_isRefused_neverAnnounced() {
+        external.recurrenceSupported = false;
+
+        ChatApiResponse response = editDentist("{\"recurrence\": \"RRULE:FREQ=WEEKLY\"}");
+
+        assertThat(response.status()).isEqualTo(ConversationStatus.COMPLETED);
+        assertThat(response.message()).contains("didn't change anything").doesNotContain("every week");
+        assertThat(external.updated).isEmpty();
+    }
+
+    @Test
+    void unsupportedRecurrenceOnCreate_writesNothing() {
+        external.recurrenceSupported = false;
+        llm.enqueue("""
+                { "category": "CREATE", "response": "Weekly it is!",
+                  "new_value": {"title": "Gym", "start": "2026-06-20T09:00",
+                                "recurrence": "FREQ=HOURLY"} }
+                """);
+
+        ChatApiResponse response = send("Gym every hour");
+
+        assertThat(response.message()).contains("didn't change anything");
+        assertThat(external.created).isEmpty();
+    }
+
+    @Test
+    void aChangeNoCalendarReceives_isRefused() {
+        for (String ignored : List.of("{\"type\": \"PRO\"}", "{\"timezone\": \"Asia/Tokyo\"}",
+                "{\"all_day\": false}", "{}")) {
+            ChatApiResponse response = editDentist(ignored);
+
+            assertThat(response.status()).as(ignored).isEqualTo(ConversationStatus.COMPLETED);
+            assertThat(response.message()).as(ignored).contains("left your calendar as it is");
+        }
+    }
+
+    @Test
+    void theTypeHintIsNotAnnouncedAlongARealChange() {
+        ChatApiResponse response = editDentist("{\"title\": \"Checkup\", \"type\": \"PRO\"}");
+
+        assertThat(response.status()).isEqualTo(ConversationStatus.AWAITING_CONFIRMATION);
+        assertThat(response.message()).contains("Title: Checkup").doesNotContain("Type");
+    }
+
+    @Test
+    void switchingToAllDay_keepsTheEventsDay() {
+        ChatApiResponse response = editDentist("{\"all_day\": true}");
+        chatService.confirm(new ConfirmRequest("u1", response.conversationId(), true));
+
+        assertThat(response.message()).contains("All day: yes");
+        assertThat(external.changes.get(0).start()).isEqualTo("2026-06-20");
+        assertThat(external.changes.get(0).end()).isEqualTo("2026-06-21");
+    }
 }
