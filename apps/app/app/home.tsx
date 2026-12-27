@@ -119,8 +119,8 @@ export default function ChatScreen() {
         sender: 'User',
         timestamp: Date.now(),
       };
-      const nextHistory = [...messages, userMessage];
-      setMessages(nextHistory);
+      // Functional update: a replay after connecting must not restore an older history.
+      setMessages((prev) => [...prev, userMessage]);
       setDraft('');
       setPending(true);
 
@@ -150,7 +150,7 @@ export default function ChatScreen() {
         setPending(false);
       }
     },
-    [messages, pending, online, userId, reportFailure],
+    [pending, online, userId, reportFailure],
   );
 
   // Removes the inline buttons from a message once its action has been taken,
