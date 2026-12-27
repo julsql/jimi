@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3](https://github.com/julsql/jimi/compare/api-v1.0.2...api-v1.0.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* handle every user's timezone and make edit confirmations readable ([#20](https://github.com/julsql/jimi/issues/20)) ([ca7f2b5](https://github.com/julsql/jimi/commit/ca7f2b5d92d622d55731c6f76b84697dc5e54e4b))
+
 ## [1.0.2](https://github.com/julsql/jimi/compare/api-v1.0.1...api-v1.0.2) (2026-12-27)
 
 
