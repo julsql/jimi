@@ -16,6 +16,8 @@ calendar.
 - Buttons to connect a calendar, confirm or cancel a change, open an event
 - Offline detection with retry
 
+How identity, health check and rendering work: [docs/behaviour.md](docs/behaviour.md).
+
 ## Getting started
 
 ### Prerequisites
@@ -79,6 +81,8 @@ End-to-end: [`e2e`](../../e2e/README.md).
 - **`prebuild` wipes the release `signingConfigs`**: restore it, or the bundle is signed with the debug
   key (check with `jarsigner -verify -verbose -certs`).
 - `EXPO_PUBLIC_API_URL` must also be visible during `bundleRelease` (`.env` or command prefix).
+
+Full procedures: [store release](docs/store-release.md), [manual Android build](docs/android-release.md).
 
 ## License
 

@@ -65,6 +65,8 @@ Other routes: `/connect/*` and `/connections` (calendar linking), `DELETE /user`
 `/config`, `/privacy/retention`, `GET /` (health check). Changing the PRO/PERSONAL type, or a timezone
 without a time, is refused. The LLM prompt is in `global/Prompts.java`.
 
+Details: [API contract](docs/api-contract.md), [internals](docs/internals.md).
+
 ## Tests
 
 ```sh

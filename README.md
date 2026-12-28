@@ -33,6 +33,8 @@ Native client.
 - [`apps/app`](apps/app/README.md) — iOS, Android and web client
 - [`e2e`](e2e/README.md) — End-to-end tests of the web app
 
+Why a monorepo and what CI does: [docs/monorepo.md](docs/monorepo.md).
+
 ## Getting started
 
 ### Prerequisites
