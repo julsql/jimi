@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.2](https://github.com/julsql/jimi/compare/app-v3.2.1...app-v3.2.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **api:** apply or refuse announced calendar changes, add e2e tests and English READMEs ([#22](https://github.com/julsql/jimi/issues/22)) ([5039241](https://github.com/julsql/jimi/commit/50392415257fb9b954ef17810b7dd6f47ab9468c))
+
 ## [3.2.1](https://github.com/julsql/jimi/compare/app-v3.2.0...app-v3.2.1) (2026-12-27)
 
 

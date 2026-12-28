@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.4](https://github.com/julsql/jimi/compare/api-v1.0.3...api-v1.0.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* **api:** accept simultaneous requests of the same user ([#23](https://github.com/julsql/jimi/issues/23)) ([7acef14](https://github.com/julsql/jimi/commit/7acef14ae957c490463e20562751497d6e2b5057))
+* **api:** apply or refuse announced calendar changes, add e2e tests and English READMEs ([#22](https://github.com/julsql/jimi/issues/22)) ([5039241](https://github.com/julsql/jimi/commit/50392415257fb9b954ef17810b7dd6f47ab9468c))
+
 ## [1.0.3](https://github.com/julsql/jimi/compare/api-v1.0.2...api-v1.0.3) (2026-12-27)
 
 
